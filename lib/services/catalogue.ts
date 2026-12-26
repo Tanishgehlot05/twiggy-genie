@@ -89,6 +89,13 @@ export type SearchInput = Limits & {
   maxEta?: number; sort?: "best" | "price" | "rating" | "eta"; limit?: number; includeClosed?: boolean;
 };
 
+const wordCache = new Map<string, Set<string>>(); // names repeat a lot: 3,000 dishes share 230 names
+function dishWords({ name }: Dish): Set<string> {
+  let found = wordCache.get(name);
+  if (!found) wordCache.set(name, (found = new Set(words(`${name} ${DISH_TAGS.filter(([p]) => p.test(name)).map(([, t]) => t).join(" ")}`).map(stem))));
+  return found;
+}
+
 type SearchResult = {
   results: { restaurant: ReturnType<typeof restaurantView>; dishes: ReturnType<typeof dishView>[] }[];
   total_matches: number; applied: { city: string; diet: string; avoiding: string[] }; hidden_for_safety: { allergens: number; diet: number };
@@ -96,9 +103,11 @@ type SearchResult = {
 };
 
 export async function search(user: User, input: SearchInput): Promise<SearchResult> {
-  const { restaurants: all } = await getCatalogue();
+  const { restaurants: all, dishes: allDishes } = await getCatalogue();
   const { diet, avoid } = effectiveLimits(user, { ...input, diet: input.veg ? stricterDiet("veg", input.diet) : input.diet });
   const terms = words(input.query ?? "").map(stem).filter((w) => !FILLER.has(w));
+  // "Biryani" in a restaurant's name does not make its paneer a biryani. Words that name food must match the dish itself.
+  const foodTerms = new Set(terms.length ? [...allDishes.values()].flatMap((d) => { const w = dishWords(d); return terms.filter((t) => w.has(t)); }) : []);
   const cuisine = input.cuisine?.trim().toLowerCase();
   const blocked: Record<string, number> = {};
 
@@ -110,13 +119,13 @@ export async function search(user: User, input: SearchInput): Promise<SearchResu
     const travel = travelMinutes(r, user);
     const place = new Set(words(`${r.name} ${r.cuisine}`).map(stem));
     for (const d of r.dishes) {
-      const text = new Set(words(`${d.name} ${DISH_TAGS.filter(([p]) => p.test(d.name)).map(([, t]) => t).join(" ")}`).map(stem));
+      const text = dishWords(d);
       const inDish = terms.filter((t) => text.has(t)).length;
       const matched = terms.filter((t) => text.has(t) || place.has(t)).length + inDish; // a dish match beats a restaurant-name match
       if (terms.length && !matched) continue;
       const violation = checkDish(d, diet, avoid);
       if (violation) { blocked[violation.code] = (blocked[violation.code] ?? 0) + 1; continue; }
-      pool.push({ r, d, eta: d.prepMinutes + travel, matched, missing: terms.filter((t) => !text.has(t) && !place.has(t)) });
+      pool.push({ r, d, eta: d.prepMinutes + travel, matched, missing: terms.filter((t) => !text.has(t) && (foodTerms.has(t) || !place.has(t))) });
     }
   }
   // Keep only the best match level, so "paneer biryani" does not return every biryani.

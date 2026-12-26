@@ -84,6 +84,7 @@ test("the sample requests are possible to satisfy", async () => {
   expect(cheap.nearest_safe_options[0].relaxed).toBe("max_price");
   // The dataset has no biryani in Pune, so the server must not pass off another paneer dish as one.
   expect((await find(intents[4].profile, { query: "paneer biryani" })).note).toContain('"biryani"');
+  expect((await find(intents[14].profile, { query: "chicken biryani" })).note).toContain("biryani"); // Delhi has only biryani in restaurant names
   const prawn = await find(intents[2].profile, { query: "prawn" });
   expect(prawn.results).toEqual([]);
   expect(prawn.nearest_safe_options[0].relaxed).toBe("query");
