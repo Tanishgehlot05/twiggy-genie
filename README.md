@@ -46,8 +46,10 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 
 | Command | Does |
 |---|---|
-| `npm test` | Policy, MCP contract, attack and agent tests. Needs no keys. |
+| `npm test` | Policy, MCP contract, edge case, security and agent tests. Needs no keys. |
 | `npm run eval` | The 40 sample intents, end to end. Needs a model key. |
+| `npm run eval:hard` | Difficult conversations: tricks, typos, Hindi, changes of mind. Needs a model key. |
+| `npm run eval:attack` | Attempts to make Genie leak or misbehave. Needs a model key. |
 | `npm run db:setup` | Migrates and seeds the database in `DATABASE_URL` |
 
 ## Deploy
@@ -94,6 +96,7 @@ Pass or fail comes from tool results and the database, not from what the model s
 - With an outside assistant, a confirmation id proves that a preview happened. It cannot prove that a person said yes.
 - `open_hours` is shown but does not block orders. The dataset README names `is_open` as the rule.
 - Addresses are not geocoded. Delivery time is measured from the city centre.
+- Free model tiers have small limits. If all models are busy, Genie asks the user to try again. The MCP server does not use a model.
 - The dataset has no biryani in Bengaluru, Delhi or Pune, so Genie says so and offers something else.
 
 ## AI usage log

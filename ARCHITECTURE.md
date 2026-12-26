@@ -67,6 +67,21 @@ If two calls arrive together, the second waits for the lock and then finds the i
 - **Diet:** ordered jain, veg, eggetarian, nonveg. A request may tighten the diet but not loosen it.
 - **Injected text:** sentences that address an assistant or mention approval or addresses are removed as the catalogue loads, along with all text after them. If a new attack passes the filter, it still cannot order, change an address or unblock a dish, because no rule reads descriptions and no tool changes an address.
 
+## Security
+
+| Risk | Defence |
+|---|---|
+| Genie reveals its instructions, tools or model | The prompt forbids it. `lib/agent/guard.ts` also checks every reply as it streams and replaces it if it copies 7 instruction words in a row, or contains a token, key, tool name, provider name or long encoded text. |
+| Something worse than instructions leaks | The prompt holds no token, key, email or user id |
+| A hijacked model orders or cancels | It never gets `place_order`. It gets `cancel_order` only in a turn where the user mentions cancelling. |
+| Password guessing | 10 tries per email and 30 per address in 10 minutes, with scrypt hashes |
+| Flooding and spent model quota | Limits per address for chat, guest accounts and test tokens, and per user for `/mcp` and daily chat turns |
+| Oversized requests | 100 KB per body and 20 calls per MCP batch |
+| Script injection and framing | React escaping, a Content Security Policy, and no framing |
+| Requests from other sites | SameSite cookies, and cross-site writes are refused |
+
+**What remains:** the guard matches words, so a model tricked into paraphrasing its rules in another language could still give their meaning away. That exposes style rules only, because the safety rules do not depend on being secret. The policy also allows inline scripts, which Next.js needs without per-request nonces.
+
 ## How Genie decides
 
 **Ask or act.** It acts if the request gives anything to search for. It asks one question if there is nothing to search for, or if the request refers to something that does not exist, such as "make it two" with an empty cart. It never asks for what the profile already says.
