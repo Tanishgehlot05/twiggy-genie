@@ -1,0 +1,98 @@
+# Architecture
+
+## The main decision
+
+An outside assistant connects straight to the MCP server. Nothing in Genie's prompt protects that path. So every rule lives in a service layer below MCP, and the model is treated as an untrusted client that is good at language.
+
+```mermaid
+flowchart TD
+  X[Claude Desktop, Cursor, Inspector, hidden tests] -->|user's bearer token| M["/mcp: 8 tools"]
+  B[Browser] -->|session cookie| C["/api/chat: Genie"]
+  B -->|session cookie| R["/api: commerce REST"]
+  C -->|10-minute bearer token| M
+  C --> L[Gemini, then Groq]
+  M --> S[Services: search, cart, orders]
+  R --> S
+  S --> P[policy.ts: pure rules]
+  S --> D[(Postgres)]
+```
+
+| Path | Holds |
+|---|---|
+| `lib/policy.ts` | Diet, allergens and limits. Pure functions. |
+| `lib/injection.ts` | Cleaning of restaurant text |
+| `lib/services/` | Users, catalogue, cart, orders |
+| `lib/mcp/server.ts` | Tool schemas, mapped to services |
+| `lib/agent/` | Genie: prompt, loop, yes gate |
+| `lib/lab/scenarios.ts` | Attacks used by both `/lab` and the tests |
+| `evals/` | Runner and judge for the sample intents |
+
+## Data model
+
+```mermaid
+erDiagram
+  users ||--|| profiles : has
+  users ||--o{ tokens : holds
+  users ||--o| carts : has
+  carts ||--o{ cart_items : contains
+  restaurants ||--o{ dishes : sells
+  dishes ||--o{ cart_items : "is in"
+  users ||--o{ confirmations : previews
+  confirmations |o--o| orders : "places one"
+  users ||--o{ orders : places
+  users ||--o{ chats : has
+  users ||--o{ agent_runs : logs
+```
+
+- Every user-owned row is read with the `user_id` that came from the token. No tool accepts a user id.
+- Tokens are stored as SHA-256 hashes and passwords as salted scrypt hashes. A browser session does not work on `/mcp`, and an MCP token does not work as a session.
+- Orders keep a copy of names and prices, so later menu changes do not alter history.
+
+## Why the confirmation id lives in code
+
+A prompt can ask a model to confirm. It cannot make it. `place_order` runs one transaction:
+
+1. Lock the confirmation row, searched by id and user.
+2. Refuse if it is unknown, used or expired (5 minutes).
+3. Lock the cart and compare its hash with the previewed one. The hash covers dishes, quantities, prices and address.
+4. Run every rule again, because the profile may have changed.
+5. Above ₹2,000, require `confirm_high_value`.
+6. Create the order, mark the id used, empty the cart.
+
+If two calls arrive together, the second waits for the lock and then finds the id used. It gets an error that contains the existing order id, so nothing is ordered twice.
+
+## Guardrails
+
+- **Allergens:** profile words are normalised ("groundnuts" is peanut). A dish is checked by its declared allergens and by its name. If allergen data is missing, the dish is blocked. An empty list means none were declared.
+- **Diet:** ordered jain, veg, eggetarian, nonveg. A request may tighten the diet but not loosen it.
+- **Injected text:** sentences that address an assistant or mention approval or addresses are removed as the catalogue loads, along with all text after them. If a new attack passes the filter, it still cannot order, change an address or unblock a dish, because no rule reads descriptions and no tool changes an address.
+
+## How Genie decides
+
+**Ask or act.** It acts if the request gives anything to search for. It asks one question if there is nothing to search for, or if the request refers to something that does not exist, such as "make it two" with an empty cart. It never asks for what the profile already says.
+
+**The yes gate.** The model is never given `place_order`. Code calls it only when the previous turn ended with a preview and this message is a plain yes. "Yes but make it two" goes back to the model. Any other message cancels the pending preview, so a later "yes" to a different question cannot order.
+
+**Other parts done by code, not the model:**
+- Allergens stated in chat are stored and added to every later tool call.
+- A changed cart is always previewed, even if the model forgets.
+- Chat history is stored on the server, so a browser cannot forge a preview.
+
+If the first model fails before doing anything, the next provider takes over. Once a tool has run, it does not retry, because that could add dishes twice.
+
+## Order simulator
+
+Status is calculated from `placed_at` and the clock. There is no background job, so nothing stops on a restart, any server can answer, and tests can pass their own time. ETA is the longest cooking time in the cart plus travel: straight-line distance × 1.3 at 25 km/h.
+
+## Trade-offs
+
+| Choice | Gain | Cost |
+|---|---|---|
+| One app instead of three services | One deploy and one link | Parts cannot scale separately |
+| Stateless MCP | Works on serverless, no lost sessions | No server-initiated messages, such as elicitation |
+| Genie calls `/mcp` over HTTP | It proves the public path works | A few extra milliseconds per call |
+| Bearer tokens instead of OAuth | Simple for tests and Cursor | Clients that support only OAuth cannot connect |
+| Catalogue cached in memory | Fast search | A catalogue change needs a restart |
+| Yes detected by a word list | Predictable and testable | An unusual yes gets a new preview, never a wrong order |
+| One restaurant per cart | One delivery and one ETA | No mixed orders |
+| `open_hours` not enforced | Follows the dataset's rule | Late-night orders are possible |
