@@ -115,3 +115,9 @@ test("a rate limit in the middle of an order moves to the next model without rep
   expect(r.steps.map((s) => s.name)).toEqual(["add_to_cart", "preview_order"]);
   expect(r.reply).toContain("Here you go.");
 });
+test("a model that never answers is skipped", async () => {
+  const hung = { name: "hung", model: new MockLanguageModelV4({ doStream: (o) => new Promise((_, no) => o.abortSignal!.addEventListener("abort", () => no(o.abortSignal!.reason))) }) };
+  const user = (await userFromToken(await newToken({ diet: "veg" }), "mcp"))!;
+  const r = await runTurn({ user, text: "hello", mcpUrl: mcp.url, emit: () => {}, models: [hung, ...scripted("Hi!")] });
+  expect(r.reply).toBe("Hi!");
+});
