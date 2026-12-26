@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -21,6 +21,7 @@ async function connect(): Promise<Db> {
   const { drizzle } = await import("drizzle-orm/pglite");
   const { migrate } = await import("drizzle-orm/pglite/migrator");
   const dir = process.env.PGLITE_DIR ?? ".data/pg";
+  if (dir !== "memory") await mkdir(path.dirname(dir), { recursive: true });
   const local = drizzle(dir === "memory" ? new PGlite() : new PGlite(dir), { schema });
   await migrate(local, { migrationsFolder });
   const db = local as unknown as Db;
