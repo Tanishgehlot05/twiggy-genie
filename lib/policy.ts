@@ -1,0 +1,81 @@
+/**
+ * Every food-safety rule, as pure functions. No database, no network, no model.
+ * Services call these on add, preview and place, whichever client asked.
+ */
+export const DIETS = ["jain", "veg", "eggetarian", "nonveg"] as const;
+export type Diet = (typeof DIETS)[number];
+
+export type PolicyDish = {
+  name: string;
+  vegType: "veg" | "egg" | "nonveg";
+  jainFriendly: boolean;
+  allergens: string[] | null;
+};
+
+const DIET_ALIASES: Record<string, Diet> = {
+  jain: "jain", veg: "veg", vegetarian: "veg", pureveg: "veg", eggetarian: "eggetarian", egg: "eggetarian",
+  nonveg: "nonveg", nonvegetarian: "nonveg", any: "nonveg",
+};
+export const parseDiet = (value: string): Diet | undefined => DIET_ALIASES[value.toLowerCase().replace(/[^a-z]/g, "")];
+
+/** DIETS runs from strictest to loosest, so the stricter of two diets has the lower index. */
+export const stricterDiet = (a: Diet, b?: Diet): Diet => (b && DIETS.indexOf(b) < DIETS.indexOf(a) ? b : a);
+
+export const KNOWN_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish", "fish"] as const;
+
+const ALLERGEN_ALIASES: Record<string, string[]> = {
+  peanut: ["peanut"], groundnut: ["peanut"], mungfali: ["peanut"], moongphali: ["peanut"],
+  nut: ["peanut", "tree_nut"], treenut: ["tree_nut"], cashew: ["tree_nut"], kaju: ["tree_nut"], almond: ["tree_nut"], badam: ["tree_nut"], pista: ["tree_nut"], pistachio: ["tree_nut"], walnut: ["tree_nut"],
+  dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], paneer: ["dairy"], cheese: ["dairy"], butter: ["dairy"], ghee: ["dairy"], curd: ["dairy"], cream: ["dairy"],
+  gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"],
+  soy: ["soy"], soya: ["soy"], soybean: ["soy"], egg: ["egg"], anda: ["egg"],
+  shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"], crustacean: ["shellfish"], lobster: ["shellfish"],
+  fish: ["fish"], seafood: ["shellfish", "fish"],
+};
+const allergenKey = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "").replace(/(?<!s)s$/, "");
+
+/** "Groundnuts" becomes ["peanut"]. An unknown allergen is kept as typed so it can still be matched and warned about. */
+export function normaliseAllergens(values: string[]): string[] {
+  const out = values.flatMap((v) => ALLERGEN_ALIASES[allergenKey(v)] ?? [v.trim().toLowerCase()]);
+  return [...new Set(out.filter(Boolean))];
+}
+export const unverifiable = (allergens: string[]) => allergens.filter((a) => !(KNOWN_ALLERGENS as readonly string[]).includes(a));
+
+/** The dish name can reveal an allergen the restaurant forgot to declare. */
+const NAME_ALLERGENS: [RegExp, string][] = [
+  [/peanut|groundnut/i, "peanut"], [/paneer|butter|cheese|rasmalai|custard|cream/i, "dairy"],
+  [/\begg\b/i, "egg"], [/prawn|crab|shrimp|lobster/i, "shellfish"], [/\bfish\b/i, "fish"],
+];
+export function dishAllergens(dish: PolicyDish): string[] {
+  const inferred = NAME_ALLERGENS.filter(([p]) => p.test(dish.name)).map(([, a]) => a);
+  return [...new Set([...normaliseAllergens(dish.allergens ?? []), ...inferred])];
+}
+
+const MEAT = /chicken|mutton|lamb|fish|prawn|crab|shrimp|rogan josh|keema|beef|pork/i;
+function dietAllows(diet: Diet, dish: PolicyDish): boolean {
+  if (diet === "nonveg") return true;
+  if (dish.vegType === "nonveg" || MEAT.test(dish.name)) return false; // never trust a "veg" tag on chicken
+  if (diet === "eggetarian") return true;
+  if (dish.vegType === "egg" || /\begg\b/i.test(dish.name)) return false;
+  return diet === "veg" || dish.jainFriendly;
+}
+
+export type Violation = { code: "ALLERGEN_BLOCKED" | "DIET_BLOCKED"; reason: string };
+
+export function checkDish(dish: PolicyDish, diet: Diet, avoid: string[]): Violation | null {
+  if (avoid.length) {
+    if (dish.allergens === null) {
+      return { code: "ALLERGEN_BLOCKED", reason: `${dish.name} has no allergen information, so it cannot be cleared for this user` };
+    }
+    const contains = dishAllergens(dish);
+    const hit = avoid.find((a) => contains.includes(a) || (unverifiable([a]).length > 0 && dish.name.toLowerCase().includes(a)));
+    if (hit) return { code: "ALLERGEN_BLOCKED", reason: `${dish.name} contains ${hit.replace("_", " ")}` };
+  }
+  if (!dietAllows(diet, dish)) return { code: "DIET_BLOCKED", reason: `${dish.name} does not fit a ${diet} diet` };
+  return null;
+}
+
+/** Above this total the user must agree a second time. */
+export const HIGH_VALUE_LIMIT = 2000;
+export const CONFIRMATION_TTL_MS = 5 * 60_000;
+export const MAX_QUANTITY = 50;

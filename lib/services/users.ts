@@ -1,0 +1,108 @@
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { and, eq, gt } from "drizzle-orm";
+import { getDb, profiles, tokens, users } from "../db";
+import { RuleError } from "../errors";
+import { CITIES, parseCity } from "../geo";
+import { normaliseAllergens, parseDiet, type Diet } from "../policy";
+
+const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; budget: number };
+export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; budget?: number };
+
+const bad = (message: string) => new RuleError("INVALID_PROFILE", message, {}, 400);
+
+function cleanProfile(input: ProfileInput) {
+  const diet = parseDiet(input.diet ?? "nonveg");
+  if (!diet) throw bad("diet must be one of: veg, jain, eggetarian, nonveg");
+  const city = parseCity(input.city ?? "Bengaluru");
+  if (!city) throw bad(`city must be one of: ${Object.keys(CITIES).join(", ")}`);
+  const budget = Math.round(input.budget ?? 500);
+  if (!(budget > 0 && budget <= 100_000)) throw bad("budget must be between 1 and 100000 rupees");
+  // Coordinates far from the city would break every delivery estimate, so fall back to its centre.
+  const centre = CITIES[city];
+  const near = input.lat != null && input.lng != null && Math.abs(input.lat - centre.lat) < 0.4 && Math.abs(input.lng - centre.lng) < 0.4;
+  return {
+    name: input.name?.trim() || "Guest", city, diet, budget,
+    address: input.address?.trim() || `City centre, ${city}`,
+    lat: near ? input.lat! : centre.lat, lng: near ? input.lng! : centre.lng,
+    allergens: normaliseAllergens(input.allergens ?? []),
+  };
+}
+
+async function hashPassword(password: string, salt = randomBytes(16).toString("hex")) {
+  return `${salt}:${(await scryptAsync(password, salt, 64)).toString("hex")}`;
+}
+
+export async function signUp(email: string, password: string, profile: ProfileInput): Promise<string> {
+  const db = await getDb();
+  const values = cleanProfile(profile);
+  const id = randomUUID();
+  const passwordHash = await hashPassword(password);
+  await db.transaction(async (tx) => {
+    const made = await tx.insert(users).values({ id, email: email.toLowerCase(), passwordHash }).onConflictDoNothing().returning({ id: users.id });
+    if (!made.length) throw new RuleError("EMAIL_TAKEN", "An account with this email already exists. Log in instead.", {}, 409);
+    await tx.insert(profiles).values({ userId: id, ...values });
+  });
+  return id;
+}
+
+const DUMMY_HASH = hashPassword("no such user");
+export async function logIn(email: string, password: string): Promise<string> {
+  const db = await getDb();
+  const [user] = await db.select().from(users).where(eq(users.email, email.toLowerCase()));
+  // Always do the slow hash, so response time does not reveal which emails exist.
+  const stored = user?.passwordHash ?? (await DUMMY_HASH);
+  const given = await hashPassword(password, stored.split(":")[0]);
+  if (!timingSafeEqual(Buffer.from(given), Buffer.from(stored)) || !user?.passwordHash) {
+    throw new RuleError("BAD_LOGIN", "Email or password is wrong.", {}, 401);
+  }
+  return user.id;
+}
+
+export async function createEvalUser(profile: ProfileInput): Promise<string> {
+  const db = await getDb();
+  const values = cleanProfile(profile);
+  const id = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(users).values({ id });
+    await tx.insert(profiles).values({ userId: id, ...values });
+  });
+  return id;
+}
+
+const LIFETIME_MS = { session: 14 * 864e5, mcp: 45 * 864e5, agent: 10 * 60e3 };
+export async function issueToken(userId: string, kind: keyof typeof LIFETIME_MS): Promise<string> {
+  const db = await getDb();
+  const token = `twg_${kind}_${randomBytes(24).toString("base64url")}`;
+  await db.insert(tokens).values({ hash: sha256(token), userId, kind, expiresAt: new Date(Date.now() + LIFETIME_MS[kind]) });
+  return token;
+}
+
+export async function revokeToken(token: string) {
+  await (await getDb()).delete(tokens).where(eq(tokens.hash, sha256(token)));
+}
+
+/** Browser sessions and MCP tokens are separate: neither works in place of the other. */
+export async function userFromToken(token: string | undefined, use: "browser" | "mcp"): Promise<User | null> {
+  if (!token) return null;
+  const db = await getDb();
+  const [row] = await db.select({ kind: tokens.kind, email: users.email, profile: profiles }).from(tokens)
+    .innerJoin(users, eq(users.id, tokens.userId)).innerJoin(profiles, eq(profiles.userId, tokens.userId))
+    .where(and(eq(tokens.hash, sha256(token)), gt(tokens.expiresAt, new Date())));
+  if (!row || (row.kind === "session") !== (use === "browser")) return null;
+  const { userId, ...profile } = row.profile;
+  return { id: userId, email: row.email, ...profile, diet: profile.diet as Diet };
+}
+
+export async function updateProfile(user: User, input: ProfileInput) {
+  const moved = input.city !== undefined && parseCity(input.city) !== user.city;
+  const { id, email, ...current } = user;
+  // A new city makes the old coordinates meaningless.
+  const base = moved ? { ...current, lat: undefined, lng: undefined, address: undefined } : current;
+  const values = cleanProfile({ ...base, ...input });
+  await (await getDb()).update(profiles).set(values).where(eq(profiles.userId, id));
+  return { id, email, ...values };
+}
