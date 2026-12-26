@@ -9,7 +9,7 @@ const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
 /** In order of preference. Free tiers limit each model separately, so a few models last much longer than one. */
 export function models(): NamedModel[] {
-  const { GEMINI_API_KEY, GROQ_API_KEY, GEMINI_MODEL = "gemini-flash-lite-latest", LLM_ORDER = "gemini,groq" } = process.env;
+  const { GEMINI_API_KEY, GROQ_API_KEY, GEMINI_MODEL = "gemini-flash-lite-latest,gemini-3.1-flash-lite", LLM_ORDER = "gemini,groq" } = process.env;
   const groqModels = process.env.GROQ_MODEL ?? "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b";
   const google = createGoogleGenerativeAI({ apiKey: GEMINI_API_KEY }), groq = createGroq({ apiKey: GROQ_API_KEY });
   const available: Record<string, NamedModel[]> = {
@@ -46,7 +46,7 @@ export function withFallback(available: NamedModel[], used: (name: string) => vo
           if (signal?.aborted) throw e;
           const f = e as Failure;
           console.error(`model ${name} failed: ${f.statusCode ?? ""} ${(e as Error).message.slice(0, 160)}`);
-          if (f.statusCode === 429) { limited = e; wait = Math.min(wait, Number(f.responseHeaders?.["retry-after"] ?? Infinity)); }
+          if (f.statusCode === 429) { limited = e; wait = Math.min(wait, Number(f.responseHeaders?.["retry-after"] ?? /retry in ([\d.]+)s/i.exec((e as Error).message)?.[1] ?? Infinity)); }
           else other = e;
         } finally {
           clearTimeout(timer);

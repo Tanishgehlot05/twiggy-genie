@@ -1,3 +1,5 @@
+import { lookup } from "./policy";
+
 export const CITIES: Record<string, { lat: number; lng: number }> = {
   Bengaluru: { lat: 12.968, lng: 77.5871 }, Chennai: { lat: 13.0689, lng: 80.2747 }, Delhi: { lat: 28.6225, lng: 77.2146 },
   Hyderabad: { lat: 17.3892, lng: 78.4804 }, Mumbai: { lat: 19.059, lng: 72.8782 }, Pune: { lat: 18.5116, lng: 73.8745 },
@@ -6,7 +8,7 @@ const ALIASES: Record<string, string> = { bangalore: "Bengaluru", blr: "Bengalur
 
 export function parseCity(value: string): string | undefined {
   const v = value.trim().toLowerCase();
-  return ALIASES[v] ?? Object.keys(CITIES).find((c) => c.toLowerCase() === v);
+  return lookup(ALIASES, v) ?? Object.keys(CITIES).find((c) => c.toLowerCase() === v);
 }
 
 type Point = { lat: number; lng: number };

@@ -95,6 +95,7 @@ export function Genie({ user: initial }: { user: User }) {
         for (const line of lines) {
           const e = JSON.parse(line);
           if (e.type === "text") { spoken += e.delta; patch(id, (x) => ({ ...x, text: x.text + e.delta })); }
+          if (e.type === "replace") { spoken = e.text; patch(id, (x) => ({ ...x, text: e.text })); }
           if (e.type === "tool") patch(id, (x) => ({ ...x, steps: [...x.steps!, { id: e.id, name: e.name, args: e.args }] }));
           if (e.type === "tool_result") {
             patch(id, (x) => ({ ...x, steps: x.steps!.map((s) => (s.id === e.id ? { ...s, ok: e.ok, ms: e.ms, result: e.result } : s)) }));

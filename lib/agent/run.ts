@@ -10,18 +10,20 @@ import { listOrders } from "../services/orders";
 import { issueToken, revokeToken, type User } from "../services/users";
 import { compactResult, slimSchema } from "./compact";
 import { models, withFallback, type NamedModel } from "./model";
-import { buildPrompt, type ShownDish } from "./prompt";
-import { allergensIn, dietIn, isClearNo, isClearYes, limitIn } from "./understand";
+import { makeGuard, PRIVATE_REPLY } from "./guard";
+import { buildPrompt, RULES, type ShownDish } from "./prompt";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, limitIn } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
   | { type: "text"; delta: string }
+  | { type: "replace"; text: string }
   | { type: "tool"; id: string; name: string; args: unknown }
   | { type: "tool_result"; id: string; name: string; ok: boolean; ms: number; result: unknown }
   | { type: "preview"; preview: unknown }
   | { type: "order"; order: unknown }
   | { type: "error"; message: string }
-  | { type: "done"; chatId: string; model: string; ms: number; tokens: number };
+  | { type: "done"; chatId: string; ms: number; tokens: number };
 
 type Message = { role: "user" | "assistant"; content: string; shown?: ShownDish[] };
 
@@ -64,6 +66,7 @@ export async function runTurn(input: {
   const steps: ToolStep[] = [];
   let pending: Pending | null = null;
   let needsPreview = false;
+  let cutOff = false;
   const maxTotal = limitIn(text); // "under 300" covers the whole order
   let shown: ShownDish[] = [];
   let reply = "";
@@ -90,7 +93,8 @@ export async function runTurn(input: {
       const raw = res.content?.[0]?.text ?? "{}";
       try { result = res.structuredContent ?? JSON.parse(raw); } catch { result = { error: { code: "INVALID_ARGUMENTS", message: raw } }; }
     } catch (e) {
-      result = { error: { code: "TOOL_UNAVAILABLE", message: e instanceof Error ? e.message : String(e) } };
+      result = { error: { code: "TOOL_UNAVAILABLE", message: "This step is not available right now." } };
+      console.error(`tool ${name} unavailable`, e);
     }
     const step = { name, args: sent, ok, ms: Date.now() - t, result };
     steps.push(step);
@@ -140,6 +144,7 @@ export async function runTurn(input: {
         if (!p.ok) say(`${reply ? "\n\n" : ""}I could not prepare this order: ${p.result.error.message}. What should I change?`);
       }
       if (pending && !/reply yes\b/i.test(reply)) say(`${reply ? "\n\n" : ""}${YES_PROMPT}`);
+      if (cutOff && !reply) say("Sorry, I was interrupted before I could finish. Please send that again in a minute.");
       if (!reply) say("Sorry, I could not work that out. Could you tell me the dish or type of food you want?");
     }
   } finally {
@@ -149,9 +154,9 @@ export async function runTurn(input: {
 
   async function converse() {
     const available = input.models ?? models();
-    if (!available.length) throw new RuleError("NO_MODEL", "Genie has no language model configured. Set GEMINI_API_KEY or GROQ_API_KEY.", {}, 503);
+    if (!available.length) throw new RuleError("NO_MODEL", "Genie is not available right now. Please try again later.", {}, 503);
     const { tools: listed } = await client.listTools();
-    const tools: ToolSet = Object.fromEntries(listed.filter((t) => t.name !== "place_order").map((t) => [t.name, tool({
+    const tools: ToolSet = Object.fromEntries(listed.filter((t) => t.name !== "place_order" && (t.name !== "cancel_order" || asksToCancel(text))).map((t) => [t.name, tool({
       description: t.description,
       inputSchema: jsonSchema<Record<string, unknown>>(slimSchema(t.inputSchema) as never),
       execute: async (args) => compactResult(await call(t.name, args)),
@@ -161,6 +166,7 @@ export async function runTurn(input: {
     const lastShown = history.findLast((m) => m.shown?.length)?.shown ?? [];
 
     let failure: unknown;
+    const guard = makeGuard(RULES);
     const used = new Set<string>();
     const result = streamText({
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
@@ -169,15 +175,24 @@ export async function runTurn(input: {
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {
-      if (part.type === "text-delta") say(part.text);
+      if (part.type === "text-delta") { const safe = guard.feed(part.text); if (safe) say(safe); }
       else if (part.type === "text-start" && reply && !/\s$/.test(reply)) say("\n\n");
       else if (part.type === "error") failure = part.error;
       else if (part.type === "finish") { tokens.input += part.totalUsage.inputTokens ?? 0; tokens.output += part.totalUsage.outputTokens ?? 0; }
     }
+    const rest = guard.flush();
+    if (rest) say(rest);
+    if (guard.tripped) {
+      console.error("reply blocked by the guard");
+      reply = PRIVATE_REPLY; // the history keeps only the safe version
+      emit({ type: "replace", text: PRIVATE_REPLY });
+      return;
+    }
+    if (failure && (steps.length || reply)) cutOff = true;
     if (!failure || steps.length || reply) return; // work already done is kept, and a changed cart still gets its preview
     // A refused key never recovers by waiting, so callers must be able to tell it from a rate limit.
     if ([400, 401, 403, 404].includes((failure as { statusCode?: number }).statusCode ?? 0)) {
-      throw new RuleError("MODEL_REJECTED", "Genie's language model refused the request. The site owner needs to check the model key.", {}, 503);
+      throw new RuleError("MODEL_REJECTED", "Genie is not available right now. Please try again later.", {}, 503);
     }
     throw new RuleError("MODEL_BUSY", "Genie is busy right now. Please try again in a minute.", {}, 503);
   }
@@ -190,6 +205,6 @@ export async function runTurn(input: {
     id: randomUUID(), userId: user.id, chatId, model: modelName, inputTokens: tokens.input, outputTokens: tokens.output, latencyMs: ms,
     trace: steps.map(({ name, args, ok, ms, result }) => ({ name, args, ok, ms, error: result?.error?.code })),
   });
-  emit({ type: "done", chatId, model: modelName, ms, tokens: tokens.input + tokens.output });
+  emit({ type: "done", chatId, ms, tokens: tokens.input + tokens.output });
   return { chatId, reply, steps, tokens, ms };
 }

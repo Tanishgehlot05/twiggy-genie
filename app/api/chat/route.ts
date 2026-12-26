@@ -2,12 +2,14 @@ import { z } from "zod";
 import { runTurn, type AgentEvent } from "@/lib/agent/run";
 import { RuleError } from "@/lib/errors";
 import { appUrl, body, signedIn } from "@/lib/http";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
 
 /** Streams one JSON event per line. */
 export const POST = signedIn(async (user, req) => {
   const { text, chat_id } = await body(req, z.object({ text: z.string().trim().min(1).max(1000), chat_id: z.uuid().optional() }));
+  await rateLimit("chat", clientIp(req), 60, 600); // new guest accounts do not reset this
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {

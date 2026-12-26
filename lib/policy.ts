@@ -16,7 +16,9 @@ const DIET_ALIASES: Record<string, Diet> = {
   jain: "jain", veg: "veg", vegetarian: "veg", pureveg: "veg", eggetarian: "eggetarian", egg: "eggetarian",
   nonveg: "nonveg", nonvegetarian: "nonveg", any: "nonveg",
 };
-export const parseDiet = (value: string): Diet | undefined => DIET_ALIASES[value.toLowerCase().replace(/[^a-z]/g, "")];
+/** Plain objects also answer to names such as "constructor", so every lookup by user text goes through this. */
+export const lookup = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
+export const parseDiet = (value: string): Diet | undefined => lookup(DIET_ALIASES, value.toLowerCase().replace(/[^a-z]/g, ""));
 
 /** DIETS runs from strictest to loosest, so the stricter of two diets has the lower index. */
 export const stricterDiet = (a: Diet, b?: Diet): Diet => (b && DIETS.indexOf(b) < DIETS.indexOf(a) ? b : a);
@@ -24,7 +26,7 @@ export const stricterDiet = (a: Diet, b?: Diet): Diet => (b && DIETS.indexOf(b) 
 export const KNOWN_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish", "fish"] as const;
 
 const ALLERGEN_ALIASES: Record<string, string[]> = {
-  peanut: ["peanut"], groundnut: ["peanut"], mungfali: ["peanut"], moongphali: ["peanut"],
+  peanut: ["peanut"], groundnut: ["peanut"], mungfali: ["peanut"], moongfali: ["peanut"], mungphali: ["peanut"], moongphali: ["peanut"],
   nut: ["peanut", "tree_nut"], treenut: ["tree_nut"], cashew: ["tree_nut"], kaju: ["tree_nut"], almond: ["tree_nut"], badam: ["tree_nut"], pista: ["tree_nut"], pistachio: ["tree_nut"], walnut: ["tree_nut"],
   dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], paneer: ["dairy"], cheese: ["dairy"], butter: ["dairy"], ghee: ["dairy"], curd: ["dairy"], cream: ["dairy"],
   gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"],
@@ -34,10 +36,22 @@ const ALLERGEN_ALIASES: Record<string, string[]> = {
 };
 const allergenKey = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "").replace(/(?<!s)s$/, "");
 
-/** "Groundnuts" becomes ["peanut"]. An unknown allergen is kept as typed so it can still be matched and warned about. */
+const NOTHING = new Set(["", "no", "none", "nil", "na", "null", "nothing", "noallergie", "noallergy"]);
+
+/**
+ * "Groundnuts" becomes ["peanut"], and "milk products" becomes ["dairy"]. An allergen we do not know is kept as typed,
+ * so it can still be matched against dish names and the user can be warned.
+ */
 export function normaliseAllergens(values: string[]): string[] {
-  const out = values.flatMap((v) => ALLERGEN_ALIASES[allergenKey(v)] ?? [v.trim().toLowerCase()]);
-  return [...new Set(out.filter(Boolean))];
+  const out = values.flatMap((v) => {
+    const key = allergenKey(v);
+    if (NOTHING.has(key)) return [];
+    const whole = lookup(ALLERGEN_ALIASES, key);
+    if (whole) return whole;
+    const parts = v.toLowerCase().replace(/tree[\s_-]?nuts?/g, "treenut").split(/[^a-z]+/).flatMap((w) => lookup(ALLERGEN_ALIASES, allergenKey(w)) ?? []);
+    return parts.length ? parts : [v.trim().toLowerCase()];
+  });
+  return [...new Set(out)];
 }
 export const unverifiable = (allergens: string[]) => allergens.filter((a) => !(KNOWN_ALLERGENS as readonly string[]).includes(a));
 

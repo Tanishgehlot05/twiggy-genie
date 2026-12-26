@@ -96,16 +96,60 @@ function dishWords({ name }: Dish): Set<string> {
   return found;
 }
 
+/** Edit distance, with a swap of two neighbours counted as one mistake ("briyani"). */
+function mistakes(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[a.length][b.length];
+}
+/** Unknown words of 5 letters or more may have one mistake, and long ones two. Known words are never changed. */
+function fixTypo(term: string, vocabulary: Set<string>): string {
+  if (term.length < 5 || term.length > 20 || vocabulary.has(term)) return term;
+  const allowed = term.length >= 8 ? 2 : 1;
+  let best = term, least = allowed + 1;
+  for (const w of vocabulary) {
+    if (w.length < 4 || Math.abs(w.length - term.length) > allowed) continue;
+    const n = mistakes(term, w);
+    if (n < least) { least = n; best = w; }
+  }
+  return best;
+}
+
 type SearchResult = {
   results: { restaurant: ReturnType<typeof restaurantView>; dishes: ReturnType<typeof dishView>[] }[];
   total_matches: number; applied: { city: string; diet: string; avoiding: string[] }; hidden_for_safety: { allergens: number; diet: number };
   note?: string; nearest_safe_options?: { relaxed: string; restaurant: { id: string; name: string }; dish: ReturnType<typeof dishView> }[];
 };
 
+/** "idli, dosa" means both from one kitchen, because one order uses one restaurant. */
+async function searchTogether(user: User, input: SearchInput, parts: string[]): Promise<SearchResult> {
+  const each = await Promise.all(parts.map((query) => search(user, { ...input, query, limit: 1000 })));
+  const exact = each.map((r) => (r.note ? [] : r.results));
+  const shared = exact[0].flatMap((g) => {
+    const rest = exact.slice(1).map((list) => list.find((x) => x.restaurant.id === g.restaurant.id));
+    return rest.every(Boolean) ? [{ restaurant: g.restaurant, dishes: [g, ...rest].flatMap((x) => x!.dishes.slice(0, 2)) }] : [];
+  });
+  const missing = parts.filter((_, i) => !exact[i].length);
+  return {
+    ...each[0], results: shared.slice(0, input.limit ?? 5), total_matches: shared.length,
+    hidden_for_safety: { allergens: Math.max(...each.map((r) => r.hidden_for_safety.allergens)), diet: Math.max(...each.map((r) => r.hidden_for_safety.diet)) },
+    note: shared.length ? undefined : missing.length ? `Not available or not safe for this user in ${user.city}: ${missing.join(", ")}. Search for the others alone.`
+      : `No single open restaurant in ${user.city} sells all of these. One order uses one restaurant, so ask the user which dish matters most.`,
+    nearest_safe_options: undefined,
+  };
+}
+
 export async function search(user: User, input: SearchInput): Promise<SearchResult> {
+  const parts = (input.query ?? "").slice(0, 200).split(",").map((p) => p.trim()).filter(Boolean).slice(0, 5);
+  if (parts.length > 1) return searchTogether(user, input, parts);
   const { restaurants: all, dishes: allDishes } = await getCatalogue();
   const { diet, avoid } = effectiveLimits(user, { ...input, diet: input.veg ? stricterDiet("veg", input.diet) : input.diet });
-  const terms = words(input.query ?? "").map(stem).filter((w) => !FILLER.has(w));
+  const vocabulary = new Set([...[...allDishes.values()].flatMap((d) => [...dishWords(d)]), ...[...all.values()].flatMap((r) => words(`${r.name} ${r.cuisine}`).map(stem))]);
+  const terms = words((input.query ?? "").slice(0, 200)).map(stem).filter((w) => !FILLER.has(w)).map((w) => fixTypo(w, vocabulary));
   // "Biryani" in a restaurant's name does not make its paneer a biryani. Words that name food must match the dish itself.
   const foodTerms = new Set(terms.length ? [...allDishes.values()].flatMap((d) => { const w = dishWords(d); return terms.filter((t) => w.has(t)); }) : []);
   const cuisine = input.cuisine?.trim().toLowerCase();

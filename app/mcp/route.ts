@@ -1,5 +1,8 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createMcpServer, normaliseArguments } from "@/lib/mcp/server";
+import { RuleError } from "@/lib/errors";
+import { readLimited } from "@/lib/http";
+import { rateLimit } from "@/lib/rate-limit";
 import { userFromToken } from "@/lib/services/users";
 
 export const maxDuration = 60;
@@ -20,7 +23,14 @@ export async function POST(req: Request) {
   if (!user) return rpcError(401, -32001, "Send a valid bearer token. Get one from POST /api/eval/token or the /connect page.", { "WWW-Authenticate": 'Bearer realm="twiggy"' });
 
   let body: unknown;
-  try { body = await req.json(); } catch { return rpcError(400, -32700, "The body is not valid JSON"); }
+  try {
+    await rateLimit("mcp", user.id, 300, 60);
+    body = JSON.parse(await readLimited(req));
+  } catch (e) {
+    if (e instanceof RuleError) return rpcError(e.status, -32000, e.message);
+    return rpcError(400, -32700, "The body is not valid JSON");
+  }
+  if (Array.isArray(body) && body.length > 20) return rpcError(400, -32600, "Send at most 20 calls in one batch");
 
   // The SDK insists that clients accept both types. Plain JSON clients are harmless, so accept them too.
   const headers = new Headers(req.headers);

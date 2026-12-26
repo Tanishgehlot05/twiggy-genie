@@ -42,8 +42,23 @@ export function signedIn<C>(run: (user: User, req: Request, ctx: C) => Promise<R
     return run(user, req, ctx);
   });
 }
+/** Reads at most 100 KB, whatever the Content-Length header claims. */
+export async function readLimited(req: Request, max = 100_000): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (const reader = req.body?.getReader(); reader;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((size += value.length) > max) { await reader.cancel(); throw new RuleError("TOO_LARGE", "The request is too large.", {}, 413); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
-  return schema.parse(await req.json().catch(() => ({})));
+  const text = await readLimited(req);
+  let data: unknown;
+  try { data = text.trim() ? JSON.parse(text) : {}; } catch { throw new RuleError("INVALID_JSON", "The body is not valid JSON.", {}, 400); }
+  return schema.parse(data);
 }
 
 /** Never built from the Host header: Genie sends a user's token to this address. */

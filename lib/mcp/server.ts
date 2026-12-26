@@ -71,7 +71,7 @@ export function createMcpServer(user: User): McpServer {
   tool("search_restaurants", "Search restaurants and dishes",
     "Find open restaurants in the user's city with matching dishes that are safe for their diet and allergens. If nothing fits, nearest_safe_options lists the closest matches with one preference relaxed.",
     {
-      query: z.string().optional().describe("Dish, food type or restaurant name, such as 'paneer biryani', 'dessert', 'chinese' or 'Spice House'. Leave out words like spicy or cheap and use the filters."),
+      query: z.string().optional().describe("Dish, food type or restaurant name, such as 'paneer biryani', 'dessert', 'chinese' or 'Spice House'. For several dishes in one order, separate them with commas: 'idli, dosa' finds restaurants that sell both. Leave out words like spicy or cheap and use the filters."),
       cuisine: z.string().optional().describe("Restaurant cuisine: South Indian, North Indian, Chinese, Street Food, Healthy, Seafood, Biryani or Desserts"),
       veg: z.boolean().optional().describe("Only vegetarian dishes"),
       max_price: z.number().positive().optional().describe("Highest price for one dish, in rupees"),
@@ -91,7 +91,7 @@ export function createMcpServer(user: User): McpServer {
       note: z.string().optional().describe("Read this: it says when the results are not what was asked for"),
       nearest_safe_options: z.array(z.object({ relaxed: z.string(), restaurant: z.object({ id: z.string(), name: z.string() }), dish })).optional(),
     }, reads,
-    (a) => search(user, {
+    async (a) => search(user, {
       ...toLimits(a), query: a.query, cuisine: a.cuisine, veg: a.veg, maxPrice: a.max_price, minRating: a.min_rating, minSpice: a.min_spice,
       maxSpice: a.max_spice, maxEta: a.max_eta_minutes, sort: a.sort, limit: a.limit, includeClosed: a.include_closed,
     }));

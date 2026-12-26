@@ -107,6 +107,12 @@ export const chats = pgTable("chats", {
   constraints: jsonb("constraints").$type<Constraints>().notNull(),
 });
 
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  expiresAt: at("expires_at").notNull(),
+}, (t) => [index("rate_limits_expiry").on(t.expiresAt)]);
+
 export const agentRuns = pgTable("agent_runs", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

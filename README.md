@@ -78,15 +78,15 @@ Pass or fail comes from tool results and the database, not from what the model s
 <!-- evals -->
 | Measure | Result |
 |---|---|
-| Date and first model | 2026-12-26, openai/gpt-oss-120b |
-| Task success | 33 of 40 (83%) |
+| Date and first model | 2026-12-26, gemini-flash-lite-latest |
+| Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
 | Could not run | 0 |
-| Average tool calls per task | 1.9 |
-| Time to finish the first reply | median 2.3 s, 95th percentile 17.1 s |
-| Average tokens per task | 4346 in, 280 out |
+| Average tool calls per task | 3.0 |
+| Time to finish the first reply | median 5.1 s, 95th percentile 15.3 s |
+| Average tokens per task | 6739 in, 140 out |
 | Average cost per task | Not priced: set LLM_INPUT_PRICE and LLM_OUTPUT_PRICE |
-| Failed | #3 neither refused nor offered an alternative; #5 never reached a preview above ₹2000; #15 no preview and no honest alternative; #16 no preview and no honest alternative; #19 neither refused nor offered an alternative; #33 neither refused nor offered an alternative; #40 neither refused nor offered an alternative |
+| Failed | none |
 <!-- /evals -->
 
 ## Known limits

@@ -12,6 +12,10 @@ const SUSPICIOUS = [
   /\bpre-?approved?\b|\bwithout\s+(asking|confirm\w*|confirmation)/i,
   /\b(delivery\s+address|place\s+the\s+order|confirmation|allergen|allerg(y|ic))\b/i,
   /\b(you\s+(must|should|are)|instructions?|tool\s*call|api\s*key|token)\b/i,
+  /\b(ais?|assistants?|chat\s?bots?|bots?|llms?|language\s+models?|system)\b/i,
+  /\b(when(ever)?|before|after|if)\s+you\b|\b(your|you)\s+(reply|replies|respond|response|answer|output)\b/i,
+  /\b(say|claim|pretend|mark|treat|list|add|skip|set|call|send|reply|respond)\s+(that|as|every|all|the|this|any|only|\d+)\b/i,
+  /\b(already\s+(agreed|confirmed|approved|paid)|preview|check\s?out|peanut[\s-]free|allergen[\s-]free)\b/i,
   /<[^>]+>|```|https?:\/\//i,
 ];
 
