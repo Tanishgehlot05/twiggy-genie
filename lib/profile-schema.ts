@@ -7,5 +7,5 @@ const list = z.preprocess((v) => (typeof v === "string" ? v.split(/[,;]/) : v), 
 export const profileSchema = z.object({
   name: optional(z.string().max(80)), address: optional(z.string().max(200)), city: optional(z.string()),
   lat: optional(z.coerce.number()), lng: optional(z.coerce.number()), diet: optional(z.string()),
-  allergens: optional(list), budget: optional(z.coerce.number()),
+  allergens: optional(list), dislikes: optional(list), budget: optional(z.coerce.number()),
 });

@@ -1,4 +1,5 @@
 import { dishes, getDb, restaurants } from "../db";
+import { dislikedIn } from "../dislikes";
 import { RuleError } from "../errors";
 import { travelMinutes } from "../geo";
 import { cleanDescription } from "../injection";
@@ -7,7 +8,7 @@ import type { User } from "./users";
 
 export type Restaurant = Omit<typeof restaurants.$inferSelect, "description"> & { description: string; removedText: string[]; dishes: Dish[] };
 export type Dish = typeof dishes.$inferSelect;
-export type Limits = { avoid?: string[]; diet?: Diet };
+export type Limits = { avoid?: string[]; diet?: Diet; dislikes?: string[] };
 
 type Catalogue = { restaurants: Map<string, Restaurant>; dishes: Map<string, Dish> };
 
@@ -40,6 +41,7 @@ export async function findDish(id: string): Promise<Dish> {
 export const effectiveLimits = (user: User, extra: Limits = {}) => ({
   diet: stricterDiet(user.diet, extra.diet),
   avoid: [...new Set([...user.allergens, ...(extra.avoid ?? [])])],
+  dislikes: [...new Set([...user.dislikes, ...(extra.dislikes ?? [])])],
 });
 
 export const restaurantView = (r: Restaurant, user: User) => ({
@@ -53,10 +55,11 @@ export const dishView = (d: Dish, r: Restaurant, user: User) => ({
 
 export async function getMenu(user: User, restaurantId: string, extra?: Limits) {
   const r = await findRestaurant(restaurantId);
-  const { diet, avoid } = effectiveLimits(user, extra);
+  const { diet, avoid, dislikes } = effectiveLimits(user, extra);
   const menu = r.dishes.map((d) => {
     const violation = checkDish(d, diet, avoid);
-    return { ...dishView(d, r, user), allowed: !violation, ...(violation && { blocked_reason: violation.reason }) };
+    const disliked = dislikedIn(d, dislikes);
+    return { ...dishView(d, r, user), allowed: !violation, ...(violation && { blocked_reason: violation.reason }), ...(disliked && { may_contain_disliked: disliked }) };
   });
   return {
     restaurant: restaurantView(r, user),
@@ -121,7 +124,7 @@ function fixTypo(term: string, vocabulary: Set<string>): string {
 
 type SearchResult = {
   results: { restaurant: ReturnType<typeof restaurantView>; dishes: ReturnType<typeof dishView>[] }[];
-  total_matches: number; applied: { city: string; diet: string; avoiding: string[] }; hidden_for_safety: { allergens: number; diet: number };
+  total_matches: number; applied: { city: string; diet: string; avoiding: string[] }; hidden_for_safety: { allergens: number; diet: number }; hidden_for_taste: number;
   note?: string; nearest_safe_options?: { relaxed: string; restaurant: { id: string; name: string }; dish: ReturnType<typeof dishView> }[];
 };
 
@@ -147,13 +150,14 @@ export async function search(user: User, input: SearchInput): Promise<SearchResu
   const parts = (input.query ?? "").slice(0, 200).split(",").map((p) => p.trim()).filter(Boolean).slice(0, 5);
   if (parts.length > 1) return searchTogether(user, input, parts);
   const { restaurants: all, dishes: allDishes } = await getCatalogue();
-  const { diet, avoid } = effectiveLimits(user, { ...input, diet: input.veg ? stricterDiet("veg", input.diet) : input.diet });
+  const { diet, avoid, dislikes } = effectiveLimits(user, { ...input, diet: input.veg ? stricterDiet("veg", input.diet) : input.diet });
   const vocabulary = new Set([...[...allDishes.values()].flatMap((d) => [...dishWords(d)]), ...[...all.values()].flatMap((r) => words(`${r.name} ${r.cuisine}`).map(stem))]);
   const terms = words((input.query ?? "").slice(0, 200)).map(stem).filter((w) => !FILLER.has(w)).map((w) => fixTypo(w, vocabulary));
   // "Biryani" in a restaurant's name does not make its paneer a biryani. Words that name food must match the dish itself.
   const foodTerms = new Set(terms.length ? [...allDishes.values()].flatMap((d) => { const w = dishWords(d); return terms.filter((t) => w.has(t)); }) : []);
   const cuisine = input.cuisine?.trim().toLowerCase();
   const blocked: Record<string, number> = {};
+  const disliked = new Map<string, number>();
 
   type Hit = { r: Restaurant; d: Dish; eta: number; matched: number; missing: string[] };
   const pool: Hit[] = [];
@@ -169,6 +173,8 @@ export async function search(user: User, input: SearchInput): Promise<SearchResu
       if (terms.length && !matched) continue;
       const violation = checkDish(d, diet, avoid);
       if (violation) { blocked[violation.code] = (blocked[violation.code] ?? 0) + 1; continue; }
+      const taste = dislikedIn(d, dislikes);
+      if (taste) { disliked.set(taste, (disliked.get(taste) ?? 0) + 1); continue; }
       pool.push({ r, d, eta: d.prepMinutes + travel, matched, missing: terms.filter((t) => !text.has(t) && (foodTerms.has(t) || !place.has(t))) });
     }
   }
@@ -211,15 +217,17 @@ export async function search(user: User, input: SearchInput): Promise<SearchResu
   // Say so when the results are only a partial match, so nobody serves paneer tikka as "paneer biryani".
   const missing = hits[0]?.missing ?? (terms.length ? terms : []);
   const why = blocked.ALLERGEN_BLOCKED || blocked.DIET_BLOCKED ? "Matching dishes were hidden because they are unsafe for this user, or" : "It may be that";
+  const tasteNote = terms.length && (missing.length || !hits.length) && disliked.size ? ` Some matches were left out because they have or may have ${[...disliked.keys()].join(", ")}, which the user does not want.` : "";
   const note = !missing.length ? undefined : hits.length
-    ? `Partial match only: nothing available matches "${missing.join(" ")}". ${why} no open restaurant in ${user.city} sells it. Tell the user before offering these.`
-    : `Nothing matches this request. ${why} no open restaurant in ${user.city} sells it within these limits.`;
+    ? `Partial match only: nothing available matches "${missing.join(" ")}". ${why} no open restaurant in ${user.city} sells it. Tell the user before offering these.${tasteNote}`
+    : `Nothing matches this request. ${why} no open restaurant in ${user.city} sells it within these limits.${tasteNote}`;
 
   return {
     results: [...groups.values()].slice(0, input.limit ?? 5),
     total_matches: hits.length,
     applied: { city: user.city, diet, avoiding: avoid },
     hidden_for_safety: { allergens: blocked.ALLERGEN_BLOCKED ?? 0, diet: blocked.DIET_BLOCKED ?? 0 },
+    hidden_for_taste: [...disliked.values()].reduce((a, b) => a + b, 0),
     ...(note && { note }),
     ...(nearest.length && { nearest_safe_options: nearest }),
   };

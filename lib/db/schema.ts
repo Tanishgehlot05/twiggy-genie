@@ -18,6 +18,7 @@ export const profiles = pgTable("profiles", {
   lng: real("lng").notNull(),
   diet: text("diet").notNull(),
   allergens: jsonb("allergens").$type<string[]>().notNull().default([]),
+  dislikes: jsonb("dislikes").$type<string[]>().notNull().default([]), // "never" foods. Taste, not safety.
   budget: integer("budget").notNull().default(500),
 });
 
@@ -68,7 +69,7 @@ export const cartItems = pgTable("cart_items", {
   quantity: integer("quantity").notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.dishId] })]);
 
-export type Constraints = { avoid: string[]; diet?: string; maxTotal?: number };
+export type Constraints = { avoid: string[]; diet?: string; maxTotal?: number; dislikes?: string[] };
 
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(),
@@ -104,7 +105,8 @@ export const chats = pgTable("chats", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   messages: jsonb("messages").$type<unknown[]>().notNull().default([]),
   pending: jsonb("pending").$type<Pending | null>(),
-  constraints: jsonb("constraints").$type<Constraints>().notNull(),
+  constraints: jsonb("constraints").$type<Constraints>().notNull(), // this chat only
+  updatedAt: at("updated_at").notNull().defaultNow(),
 });
 
 export const rateLimits = pgTable("rate_limits", {

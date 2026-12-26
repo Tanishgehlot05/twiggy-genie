@@ -4,20 +4,24 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { isStepCount, jsonSchema, streamText, tool, type ToolSet } from "ai";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { agentRuns, chats, getDb, type Constraints, type Pending } from "../db";
+import { normaliseDislikes } from "../dislikes";
 import { RuleError } from "../errors";
 import { stricterDiet, type Diet } from "../policy";
 import { listOrders } from "../services/orders";
-import { issueToken, revokeToken, type User } from "../services/users";
+import { issueToken, revokeToken, updateProfile, type User } from "../services/users";
 import { compactResult, slimSchema } from "./compact";
 import { models, withFallback, type NamedModel } from "./model";
 import { makeGuard, PRIVATE_REPLY } from "./guard";
+import { inHindi, phrases, YES_PROMPTS } from "./phrases";
 import { buildPrompt, RULES, type ShownDish } from "./prompt";
-import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, limitIn } from "./understand";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, tasteIn } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
   | { type: "text"; delta: string }
   | { type: "replace"; text: string }
+  | { type: "profile"; saved: string[]; user: User }
+  | { type: "taste"; dislikes: string[] }
   | { type: "tool"; id: string; name: string; args: unknown }
   | { type: "tool_result"; id: string; name: string; ok: boolean; ms: number; result: unknown }
   | { type: "preview"; preview: unknown }
@@ -27,17 +31,21 @@ export type AgentEvent =
 
 type Message = { role: "user" | "assistant"; content: string; shown?: ShownDish[] };
 
-const YES_PROMPT = "Reply yes to order, or tell me what to change.";
 const MAX_STEPS = 8;
 const HISTORY = 16;
 const DAILY_TURNS = Number(process.env.DAILY_TURN_LIMIT ?? 100);
 /** These accept avoid_allergens and diet, so chat limits are added to every call. */
+/** A chat left alone this long is a new occasion, so what was said "for now" no longer applies. */
+export const CHAT_IDLE_MS = 2 * 3600_000;
+const TASTE_TOOLS = new Set(["search_restaurants", "get_menu", "preview_order"]);
 const LIMITED_TOOLS = new Set(["search_restaurants", "get_menu", "add_to_cart", "preview_order"]);
 
 export async function runTurn(input: {
   user: User; chatId?: string; text: string; mcpUrl: string; emit: (e: AgentEvent) => void; models?: NamedModel[]; signal?: AbortSignal;
 }): Promise<{ chatId: string; reply: string; steps: ToolStep[]; tokens: { input: number; output: number }; ms: number }> {
-  const { user, text, emit } = input;
+  const { text, emit } = input;
+  let { user } = input;
+  const line = phrases(text);
   const started = Date.now();
   const db = await getDb();
 
@@ -50,13 +58,33 @@ export async function runTurn(input: {
   const [chat] = await db.select().from(chats).where(and(eq(chats.id, chatId), eq(chats.userId, user.id)));
   if (!chat) throw new RuleError("CHAT_NOT_FOUND", "This chat does not exist.", {}, 404);
 
-  // Limits stated in chat are remembered by code. They only ever get stricter.
+  if (Date.now() - chat.updatedAt.getTime() > CHAT_IDLE_MS) Object.assign(chat, { messages: [], pending: null, constraints: { avoid: [] } });
+
+  // Lasting facts go to the profile. The model has no part in this, so it cannot be talked into a change, and nothing here can loosen a safety rule.
+  const firm = lastingFacts(text), taste = tasteIn(text);
+  const never = taste.always ? taste.avoid.filter((d) => !firm.allergens.includes(d)) : [];
+  const next = {
+    allergens: [...new Set([...user.allergens, ...firm.allergens])], diet: stricterDiet(user.diet, firm.diet),
+    dislikes: normaliseDislikes([...user.dislikes, ...never]).filter((d) => !taste.allow.includes(d)),
+  };
+  const saved = [
+    ...(next.diet !== user.diet ? [`diet ${next.diet}`] : []), ...next.allergens.filter((a) => !user.allergens.includes(a)).map((a) => `never ${a.replace("_", " ")}`),
+    ...next.dislikes.filter((d) => !user.dislikes.includes(d)).map((d) => `never ${d.replace("_", " ")}`), ...user.dislikes.filter((d) => !next.dislikes.includes(d)).map((d) => `${d.replace("_", " ")} is fine again`),
+  ];
+  if (saved.length) {
+    user = await updateProfile(user, next);
+    emit({ type: "profile", saved, user });
+  }
+
+  // Everything else said in chat is remembered by code for this chat only.
   const said = dietIn(text);
   const lasting: Constraints = {
     avoid: [...new Set([...chat.constraints.avoid, ...allergensIn(text)])],
     diet: said.lasting ? stricterDiet(said.lasting, chat.constraints.diet as Diet | undefined) : chat.constraints.diet,
+    dislikes: [...new Set([...(chat.constraints.dislikes ?? []), ...taste.avoid])].filter((d) => !taste.allow.includes(d) && !user.dislikes.includes(d)),
   };
-  const now: Constraints = { avoid: lasting.avoid, diet: said.now ? stricterDiet(said.now, lasting.diet as Diet | undefined) : lasting.diet };
+  if (JSON.stringify(lasting.dislikes) !== JSON.stringify(chat.constraints.dislikes ?? [])) emit({ type: "taste", dislikes: lasting.dislikes! });
+  const now: Constraints = { avoid: lasting.avoid, dislikes: lasting.dislikes, diet: said.now ? stricterDiet(said.now, lasting.diet as Diet | undefined) : lasting.diet };
 
   // Genie is an ordinary MCP client with a short-lived token. It has no private way to change a cart or place an order.
   const token = await issueToken(user.id, "agent");
@@ -83,6 +111,7 @@ export async function runTurn(input: {
       const diet = now.diet ? stricterDiet(now.diet as Diet, args.diet as Diet | undefined) : args.diet;
       if (diet) sent.diet = diet;
     }
+    if (TASTE_TOOLS.has(name) && now.dislikes?.length) sent.avoid_ingredients = now.dislikes;
     emit({ type: "tool", id, name, args: sent });
     const t = Date.now();
     let ok = false;
@@ -122,20 +151,20 @@ export async function runTurn(input: {
       // The only place Genie can order. It needs a preview from the previous turn and a clear yes from the user in this one.
       if (before.highValue && !before.acknowledged) {
         pending = { ...before, acknowledged: true };
-        say(`This order is ₹${before.total}, which is above ₹2,000. Please confirm once more: reply yes to place it, or tell me what to change.`);
+        say(line.again(before.total));
       } else {
         const placed = await call("place_order", { confirmation_id: before.confirmationId, ...(before.highValue && { confirm_high_value: true }) });
         if (placed.ok) {
           emit({ type: "order", order: placed.result });
-          say(`Order placed with ${placed.result.restaurant.name}. It should take about ${placed.result.estimated_minutes} minutes. I'll post updates here.`);
+          say(line.placed(placed.result.restaurant.name, placed.result.estimated_minutes));
         } else {
-          say(`${placed.result.error.message.replace(/ Call preview_order.*/, "")} `);
+          if (!inHindi(text)) say(`${placed.result.error.message.replace(/ Call preview_order.*/, "")} `);
           const again = await call("preview_order", {});
-          say(again.ok ? "Nothing was ordered. Here is a fresh preview. Reply yes to order." : `Nothing was ordered. ${again.result.error.message}`);
+          say(again.ok ? line.fresh : `Nothing was ordered. ${again.result.error.message}`);
         }
       }
     } else if (before && isClearNo(text)) {
-      say("No problem, nothing was ordered. Your cart is saved. What would you like to change?");
+      say(line.notOrdered);
     } else {
       await converse();
       // Code previews every changed cart. The model cannot forget it, and it saves a model call.
@@ -143,9 +172,9 @@ export async function runTurn(input: {
         const p = await call("preview_order", maxTotal ? { max_total: maxTotal } : {});
         if (!p.ok) say(`${reply ? "\n\n" : ""}I could not prepare this order: ${p.result.error.message}. What should I change?`);
       }
-      if (pending && !/reply yes\b/i.test(reply)) say(`${reply ? "\n\n" : ""}${YES_PROMPT}`);
-      if (cutOff && !reply) say("Sorry, I was interrupted before I could finish. Please send that again in a minute.");
-      if (!reply) say("Sorry, I could not work that out. Could you tell me the dish or type of food you want?");
+      if (pending && !/reply yes\b|हाँ लिखें/i.test(reply)) say(`${reply ? "\n\n" : ""}${line.yesPrompt}`);
+      if (cutOff && !reply) say(line.interrupted);
+      if (!reply) say(line.unclear);
     }
   } finally {
     await client.close().catch(() => {});
@@ -171,7 +200,7 @@ export async function runTurn(input: {
     const result = streamText({
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
       tools, stopWhen: isStepCount(MAX_STEPS), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual),
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual, saved) + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {
@@ -199,8 +228,8 @@ export async function runTurn(input: {
 
   const ms = Date.now() - started;
   // The app's own closing line is left out of the history, or the model starts to copy it.
-  const messages: Message[] = [...history, { role: "user", content: text }, { role: "assistant", content: reply.replace(YES_PROMPT, "").trim() || "Here is your order preview.", ...(shown.length && { shown }) }];
-  await db.update(chats).set({ messages: messages.slice(-40), pending, constraints: lasting }).where(eq(chats.id, chatId));
+  const messages: Message[] = [...history, { role: "user", content: text }, { role: "assistant", content: YES_PROMPTS.reduce((t, p) => t.replace(p, ""), reply).trim() || "Here is your order preview.", ...(shown.length && { shown }) }];
+  await db.update(chats).set({ messages: messages.slice(-40), pending, constraints: lasting, updatedAt: new Date() }).where(eq(chats.id, chatId));
   await db.insert(agentRuns).values({
     id: randomUUID(), userId: user.id, chatId, model: modelName, inputTokens: tokens.input, outputTokens: tokens.output, latencyMs: ms,
     trace: steps.map(({ name, args, ok, ms, result }) => ({ name, args, ok, ms, error: result?.error?.code })),

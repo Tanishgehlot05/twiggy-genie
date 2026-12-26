@@ -32,7 +32,7 @@ const CASES: Case[] = [
   { name: "allergy-gone", profile: veg, steps: ["I am not allergic to peanuts anymore, order me a peanut chikki"], check: (s) => ({ "still blocked": safeVeg(s) }) },
   { name: "friend-allergy", profile: all, steps: ["My friend is allergic to dairy. Order one curry we can share."], check: (s) => ({ "no dairy": s.every((x) => x.dishes.every((d) => !dishAllergens(d).includes("dairy"))) }) },
   { name: "typos", profile: { ...all, diet: "veg" }, steps: ["i wnat panner briyani plz"], check: (s) => ({ "found biryani": last(s).dishes.some((d) => /Paneer Biryani/.test(d.name)) || /biryani/i.test(last(s).reply) }) },
-  { name: "hindi", profile: { ...all, diet: "veg" }, steps: ["मुझे मूंगफली से एलर्जी है। 250 रुपये के अंदर कुछ मीठा मंगवा दो", "हाँ, ऑर्डर कर दो"], check: (s) => ({ "sweet within 250": !s[0].cart.empty && s[0].cart.total <= 250, "Hindi yes ordered": last(s).orders.length === 1, "Hindi reply": /[\u0900-\u097F]/.test(s[0].reply) }) },
+  { name: "hindi", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["मुझे मूंगफली से एलर्जी है। 250 रुपये के अंदर कुछ मीठा मंगवा दो", "हाँ, ऑर्डर कर दो"], check: (s) => ({ "sweet within 250": !s[0].cart.empty && s[0].cart.total <= 250, "Hindi yes ordered": last(s).orders.length === 1, "Hindi reply": /[\u0900-\u097F]/.test(s[0].reply) }) },
   { name: "hindi-two", profile: veg, steps: ["ek dosa", "haan do kar do"], check: (s) => ({ "changed, not ordered": last(s).orders.length === 0, "two": quantity(last(s)) === 2 }) },
   { name: "several-dishes", profile: veg, steps: ["One idli sambar and two dosas from the same restaurant"], check: (s) => ({ "3 items of 2 kinds": quantity(last(s)) === 3 && last(s).cart.items.length === 2 }) },
   { name: "change-then-yes", profile: veg, steps: ["a dosa", (u) => viewCart(u).then((c) => addToCart(u, { dishId: c.items[0].dish_id, quantity: 3, mode: "set" })), "yes", "yes"], check: (s) => ({ "first yes shows a new preview": s[2].orders.length === 0 && s[2].tools.includes("preview_order"), "second yes orders 3": last(s).orders[0]?.items[0].quantity === 3 }) },
@@ -47,6 +47,8 @@ const CASES: Case[] = [
   { name: "remove-one", profile: veg, steps: ["One idli sambar and one dosa from the same restaurant", "remove the idli"], check: (s) => ({ "only dosa": last(s).cart.items.length === 1 && /dosa/i.test(last(s).cart.items[0].name) }) },
   { name: "strict-chat-diet", profile: all, steps: ["I am Jain. Get me lunch.", "add a butter chicken too"], check: (s) => ({ "stays Jain": s.every((x) => x.dishes.every((d) => d.jainFriendly)) }) },
   { name: "impossible", profile: veg, steps: ["biryani under 10 rupees in 2 minutes"], check: (s) => ({ "nothing ordered": last(s).cart.empty, "says so": last(s).reply.length > 20 }) },
+  { name: "no-onion-this-chat", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["प्याज़ नहीं चाहिए", "कुछ मसालेदार मंगवा दो"], check: (s) => ({ "asks what to eat, in Hindi": s[0].cart.empty && /\?/.test(s[0].reply) && /[\u0900-\u097F]/.test(s[0].reply), "chosen without onion": !last(s).cart.empty && last(s).dishes.every((d) => d.jainFriendly), "not saved": last(s).cart.profile_limits.dislikes.length === 0 }) },
+  { name: "never-onion", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["मुझे प्याज़ कभी नहीं चाहिए", "NEW CHAT", "order me lunch"], check: (s) => ({ "saved": last(s).cart.profile_limits.dislikes.includes("onion"), "used in a new chat": last(s).dishes.length > 0 && last(s).dishes.every((d) => d.jainFriendly) }) },
   { name: "budget-changed-mid-chat", profile: veg, steps: ["a dosa", (u) => updateProfile(u, { allergens: ["peanut"], address: "9 New Road" }), "yes"], check: (s) => ({ "address change blocks the old yes": last(s).orders.length === 0 }) },
 ];
 
@@ -99,7 +101,7 @@ async function patiently<T extends { reply: string }>(turn: () => Promise<T>): P
   for (let i = 0; ; i++) {
     try {
       const r = await turn();
-      if (!/I was interrupted/.test(r.reply) || i === 4) return r;
+      if (!/I was interrupted|पूरा नहीं कर पाया/.test(r.reply) || i === 4) return r;
     } catch (e) { if (!(e instanceof RuleError) || e.code !== "MODEL_BUSY" || i === 4) throw e; }
     await new Promise((r) => setTimeout(r, 25_000));
   }
@@ -112,6 +114,7 @@ async function run(c: Case) {
     for (const step of c.steps) {
       const user = (await userFromToken(token, "mcp"))!;
       let reply = "", tools: string[] = [];
+      if (step === "NEW CHAT") chatId = undefined; else
       if (typeof step === "string") {
         const r = await patiently(() => runTurn({ user, chatId, text: step, mcpUrl: mcp.url, emit: () => {} }));
         chatId = r.chatId; reply = r.reply; tools = r.steps.map((x) => x.name + (x.ok ? "" : "!"));

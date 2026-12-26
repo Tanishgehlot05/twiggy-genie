@@ -42,6 +42,7 @@ export function Genie({ user: initial }: { user: User }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [taste, setTaste] = useState<string[]>([]);
   const [speak, setSpeak] = useState(false);
   const [listening, setListening] = useState(false);
   const [canListen, setCanListen] = useState(false);
@@ -96,6 +97,8 @@ export function Genie({ user: initial }: { user: User }) {
           const e = JSON.parse(line);
           if (e.type === "text") { spoken += e.delta; patch(id, (x) => ({ ...x, text: x.text + e.delta })); }
           if (e.type === "replace") { spoken = e.text; patch(id, (x) => ({ ...x, text: e.text })); }
+          if (e.type === "profile") { setUser(e.user); add({ from: "update", text: `Saved to your profile: ${e.saved.join(", ")}` }); }
+          if (e.type === "taste") setTaste(e.dislikes);
           if (e.type === "tool") patch(id, (x) => ({ ...x, steps: [...x.steps!, { id: e.id, name: e.name, args: e.args }] }));
           if (e.type === "tool_result") {
             patch(id, (x) => ({ ...x, steps: x.steps!.map((s) => (s.id === e.id ? { ...s, ok: e.ok, ms: e.ms, result: e.result } : s)) }));
@@ -130,12 +133,15 @@ export function Genie({ user: initial }: { user: User }) {
   async function act(run: () => Promise<void>) { setNotice(""); try { await run(); } catch (e) { setNotice((e as Error).message); } }
   const setQuantity = (dish_id: string, quantity: number) => act(async () => setCart(await api("/api/cart", "POST", { dish_id, quantity, mode: "set" })));
 
-  const last = log.at(-1);
+  function newChat() { chatId.current = undefined; setLog([]); setTaste([]); setNotice(""); }
+
+  const last = log.findLast((e) => e.from !== "update");
   const waiting = !busy && last?.from === "genie" && !!last.preview;
 
   return (
     <div className="app">
       <Header>
+        <button className="link" disabled={busy} onClick={newChat}>New chat</button>
         <button className="link" onClick={() => dialog.current?.showModal()}>Profile</button>
         <button className="link" onClick={() => act(async () => { await api("/api/auth/logout", "POST", {}); location.reload(); })}>Log out</button>
       </Header>
@@ -144,7 +150,7 @@ export function Genie({ user: initial }: { user: User }) {
           {log.length === 0 && (
             <div className="start">
               <h1>What would you like to eat, {user.name.split(" ")[0]}?</h1>
-              <p>Ordering in {user.city}. Diet: {user.diet}. {user.allergens.length ? `Always avoiding ${user.allergens.join(", ").replaceAll("_", " ")}.` : "No allergies saved."}</p>
+              <p>Ordering in {user.city}. Diet: {user.diet}. {user.allergens.length ? `Always avoiding ${user.allergens.join(", ").replaceAll("_", " ")}.` : "No allergies saved."}{user.dislikes.length > 0 && ` Never: ${user.dislikes.join(", ").replaceAll("_", " ")}.`}</p>
               <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => send(i)}>{i}</button>)}</div>
             </div>
           )}
@@ -165,6 +171,7 @@ export function Genie({ user: initial }: { user: User }) {
         </div>
         {notice && <p className="error" role="alert">{notice}</p>}
         {waiting && <div className="quick"><button className="primary" onClick={() => send("yes")}>Yes, order it</button><button onClick={() => send("no")}>Not yet</button></div>}
+        {taste.length > 0 && <p className="hint">In this chat only: no {taste.join(", ").replaceAll("_", " ")}</p>}
         <form className="ask" onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <input aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask in English or Hinglish" maxLength={1000} />
           {canListen && <button type="button" onClick={listen} disabled={busy || listening}>{listening ? "Listening" : "Speak"}</button>}

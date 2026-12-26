@@ -67,6 +67,19 @@ If two calls arrive together, the second waits for the lock and then finds the i
 - **Diet:** ordered jain, veg, eggetarian, nonveg. A request may tighten the diet but not loosen it.
 - **Injected text:** sentences that address an assistant or mention approval or addresses are removed as the catalogue loads, along with all text after them. If a new attack passes the filter, it still cannot order, change an address or unblock a dish, because no rule reads descriptions and no tool changes an address.
 
+## What Genie remembers
+
+| The user says | Kept where | Until |
+|---|---|---|
+| "No onions", "pyaz nahi chahiye" | `chats.constraints` | A new chat, or 2 hours without a message |
+| "Never onions", "kabhi nahi" | `profiles.dislikes` | The user takes it back in chat or on the Profile page |
+| "I am allergic to peanuts", "I am Jain" | `profiles.allergens`, `profiles.diet` | Only the Profile page can loosen it |
+| "My friend is allergic", "vegetarian today" | `chats.constraints` | A new chat, or 2 hours without a message |
+
+Code in `understand.ts` decides this, not the model, so nobody can talk Genie into removing an allergy. Dislikes are taste: they hide dishes from search and add a note to the receipt, but never block an order.
+
+The dataset does not list onion or garlic. Jain food has neither, so only Jain-friendly dishes count as free of them. For ingredients the data cannot confirm, such as mushroom, the receipt says so.
+
 ## Security
 
 | Risk | Defence |

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { cartItems, carts, getDb, type Constraints, type Db } from "../db";
+import { cannotTell, dislikedIn } from "../dislikes";
 import { RuleError } from "../errors";
 import { travelMinutes } from "../geo";
 import { checkDish, HIGH_VALUE_LIMIT, MAX_QUANTITY, unverifiable, type Diet } from "../policy";
@@ -34,7 +35,7 @@ export function cartView(cart: Cart, user: User) {
     items: cart.lines.map(({ dish, quantity }) => ({ dish_id: dish.id, name: dish.name, quantity, price: dish.price, line_total: dish.price * quantity, spice_level: dish.spiceLevel })),
     total: cart.total, currency: "INR", prep_minutes: prep, travel_minutes: travel, eta_minutes: cart.lines.length ? prep + travel : 0,
     delivery_address: user.address,
-    profile_limits: { diet: user.diet, allergens: user.allergens, budget: user.budget },
+    profile_limits: { diet: user.diet, allergens: user.allergens, dislikes: user.dislikes, budget: user.budget },
   };
 }
 export const viewCart = async (user: User) => cartView(await readCart(await getDb(), user.id), user);
@@ -96,7 +97,7 @@ export type Check = { check: string; status: "pass" | "warn" | "fail"; detail: s
 
 /** The safety receipt: every rule, its result, and what it looked at. Also the final gate before an order. */
 export function inspectCart(cart: Cart, user: User, extra: Constraints): Check[] {
-  const { diet, avoid } = effectiveLimits(user, { avoid: extra.avoid, diet: extra.diet as Diet | undefined });
+  const { diet, avoid, dislikes } = effectiveLimits(user, { avoid: extra.avoid, diet: extra.diet as Diet | undefined, dislikes: extra.dislikes });
   const n = cart.lines.length;
   const bad = cart.lines.flatMap((l) => checkDish(l.dish, diet, avoid) ?? []);
   const allergenBad = bad.filter((v) => v.code === "ALLERGEN_BLOCKED");
@@ -113,6 +114,13 @@ export function inspectCart(cart: Cart, user: User, extra: Constraints): Check[]
     cart.restaurant!.city === user.city ? { check: "delivery area", status: "pass", detail: `Delivers in ${user.city}` }
       : { check: "delivery area", status: "fail", detail: `${cart.restaurant!.name} does not deliver to ${user.city}` },
   ];
+  if (dislikes.length) {
+    const found = cart.lines.flatMap((l) => { const d = dislikedIn(l.dish, dislikes); return d ? [`${l.dish.name} has or may have ${d}`] : []; });
+    const unsure = cannotTell(dislikes);
+    checks.push(found.length ? { check: "taste", status: "warn", detail: found.join("; ") }
+      : unsure.length ? { check: "taste", status: "warn", detail: `Menus do not say whether dishes have ${unsure.join(", ")}. Ask the restaurant to leave it out.` }
+      : { check: "taste", status: "pass", detail: `Chosen without ${dislikes.join(", ").replaceAll("_", " ")}` });
+  }
   if (extra.maxTotal != null) {
     const ok = cart.total <= extra.maxTotal;
     checks.push({ check: "requested limit", status: ok ? "pass" : "fail", detail: `₹${cart.total} against the requested ₹${extra.maxTotal}` });

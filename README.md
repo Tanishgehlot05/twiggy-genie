@@ -68,7 +68,7 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 | M5 Guardrails in code | Done |
 | M6 Evals | Script done, results below |
 | G1 Streaming and tool trace | Done |
-| G2 Preference memory | Partly: past dishes are given to the agent |
+| G2 Preference memory | Done: likes from past orders, "never" foods saved to the profile, and "not today" foods kept for one chat |
 | G3 Live tracking in chat (SSE) | Done |
 | Bonus: Hinglish, voice in and out | Done. Voice input needs a browser with speech recognition, such as Chrome. |
 | Bonus: group orders, weather suggestions | Not built |

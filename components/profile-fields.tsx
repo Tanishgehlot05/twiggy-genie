@@ -17,10 +17,11 @@ export function ProfileFields({ user }: { user?: User }) {
       <fieldset><legend>Allergies</legend>
         {ALLERGENS.map(([v, l]) => <label key={v} className="chip"><input type="checkbox" name="allergens" value={v} defaultChecked={user?.allergens.includes(v)} />{l}</label>)}
       </fieldset>
+      <label>Never show me (separate with commas)<input name="dislikes" defaultValue={user?.dislikes.join(", ").replaceAll("_", " ")} maxLength={300} placeholder="onion, garlic" /></label>
     </>
   );
 }
 export function readProfile(form: HTMLFormElement) {
   const f = new FormData(form);
-  return { name: f.get("name"), address: f.get("address"), city: f.get("city"), diet: f.get("diet"), budget: Number(f.get("budget")), allergens: f.getAll("allergens") };
+  return { name: f.get("name"), address: f.get("address"), city: f.get("city"), diet: f.get("diet"), budget: Number(f.get("budget")), allergens: f.getAll("allergens"), dislikes: String(f.get("dislikes") ?? "").split(",").map((s) => s.trim()).filter(Boolean) };
 }

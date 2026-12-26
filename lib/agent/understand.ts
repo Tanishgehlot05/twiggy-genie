@@ -1,14 +1,17 @@
+import { ingredient } from "../dislikes";
 import { KNOWN_ALLERGENS, normaliseAllergens, stricterDiet, type Diet } from "../policy";
 
 /** Small, predictable readers for the few phrases where a model's guess is not good enough. */
 
 /** Devanagari words these readers care about, in the spelling the rules below use. */
 const HINDI: [RegExp, string][] = Object.entries({
-  "मूंगफली|मूँगफली": "peanut", "दूध|दही|पनीर|डेयरी": "milk", "अंडे|अंडा|अण्डा": "egg", "गेहूं|गेहूँ": "wheat", "सोया": "soy", "मछली": "fish", "झींगा|झींगे": "prawn",
+  "मूंगफली|मूँगफली": "peanut", "दूध|दही|डेयरी": "milk", "पनीर": "paneer", "अंडे|अंडा|अण्डा": "egg", "गेहूं|गेहूँ": "wheat", "सोया": "soy", "मछली": "fish", "झींगा|झींगे": "prawn",
   "काजू": "cashew", "बादाम": "almond", "मेवे|मेवा": "nuts", "एलर्जी": "allergy", "बिना": "bina", "शाकाहारी": "shakahari", "जैन": "jain", "मैं": "main", "मुझे": "mujhe",
   "अंदर": "andar", "कम": "kam", "रुपये|रुपए|रुपया": "rupaye", "हाँ|हां": "haan", "जी": "ji", "ठीक": "theek", "है|हैं": "hai", "कर": "kar", "दीजिए|दीजिये": "dijiye", "दो": "do",
   "करो": "karo", "ऑर्डर|आर्डर": "order", "नहीं|नही": "nahi", "मत": "mat", "लेकिन|पर": "lekin", "से": "se", "के": "ke", "और": "aur", "या": "or", "मंगवा": "mangwa",
-}).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k})(?![\\p{L}\\p{M}])`, "gu"), v]);
+  "प्याज़|प्याज": "pyaz", "लहसुन": "lehsun", "आलू": "aloo", "चावल": "chawal", "मशरूम": "mushroom", "टमाटर": "tamatar", "बैंगन": "baingan", "धनिया": "dhania", "नारियल": "nariyal", "अदरक": "adrak", "चिकन": "chicken", "मटन": "mutton", "चीज़|चीज": "cheese",
+  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "बेटे|बेटा|बेटी": "beta",
+}).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k.normalize("NFC")})(?![\\p{L}\\p{M}])`, "gu"), v]);
 
 function plain(text: string): string {
   const t = text.normalize("NFC").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/👍|👌|✅/gu, " yes ").replace(/👎|❌/gu, " no ").replace(/[’‘]/g, "'");
@@ -55,6 +58,43 @@ export function allergensIn(text: string): string[] {
   const found = rules.flatMap(([p, specific]) => [...t.matchAll(p)].flatMap((m) => known(m[1], specific)));
   if (/\bvegan\b/.test(t) && !/\bnot (a )?vegan\b/.test(t)) found.push("dairy", "egg");
   return [...new Set(found)];
+}
+
+const OTHER_PERSON = /\b(friend|son|daughter|wife|husband|guest|kid|child|children|colleague|mom|mother|dad|father|brother|sister|dost|beta|beti|patni|pati|they|he|she)\b/;
+const JUST_NOW = /\b(today|tonight|right now|this time|for now|aaj|abhi|is baar|vrat|fasting)\b/;
+const ALWAYS = /\b(never|always|ever again|kabhi|hamesha|permanently)\b/;
+
+export type Taste = { avoid: string[]; allow: string[]; always: boolean };
+
+/**
+ * "No onions" and "pyaz nahi chahiye" hide an ingredient for this chat. "Never" and "kabhi nahi" make it lasting.
+ * Only known ingredients count, so "no problem" or "no biryani in Pune?" changes nothing.
+ */
+export function tasteIn(text: string): Taste {
+  const t = plain(text);
+  const pick = (s: string) => s.split(/[^a-z]+/).flatMap((w) => ingredient(w) ?? []);
+  const allow = [...t.matchAll(/\b([a-z]+)\s+(?:is |are )?(?:now )?(?:(?:ab |bhi )*(?:chalega|chalegi|chal jayega)|fine|okay|ok)\b/g)].flatMap((m) => pick(m[1]));
+  const some = "((?:(?:any|more|the|like|want|eat|add|use|give|me|put|have|some|or|and|aur|ya)\\s+|[a-z]+\\s*(?:,|&)\\s*|[a-z]+\\s+(?:or|and|aur|ya)\\s+)*[a-z]+)";
+  const avoid = [
+    new RegExp(`\\b(?:no|without|avoid|skip|hate|bina|never|don't|do not|leave out)\\s+${some}`, "g"),
+    /\b((?:[a-z]+\s*(?:,|&|\baur\b|\bya\b|\bor\b|\band\b)\s*)*[a-z]+)\s+(?:mujhe |bilkul |kabhi |bhi )*(?:nahi|mat|na)\b(?=\s*(?:$|[,.!।]|aur\b|chahiye|pasand|khat|khan|dal|daal|den|do\b|lena))/g,
+    /\b([a-z]+)[\s-]free\b/g,
+  ].flatMap((p) => [...t.matchAll(p)].flatMap((m) => pick(m[1])));
+  // "Kabhi pyaz mat dena": the word order differs, so with a clear "never" any ingredient beside a "no" counts.
+  if (/\bkabhi\b/.test(t) && /\b(nahi|mat|na)\b/.test(t)) avoid.push(...pick(t));
+  const wanted = new Set(allow);
+  return { avoid: [...new Set(avoid)].filter((a) => !wanted.has(a)), allow: [...wanted], always: ALWAYS.test(t) && !JUST_NOW.test(t) && !OTHER_PERSON.test(t) };
+}
+
+/** Lasting facts the user states about themself. These go to the profile, and only ever make it stricter. */
+export function lastingFacts(text: string): { allergens: string[]; diet?: Diet } {
+  const t = plain(text);
+  if (OTHER_PERSON.test(t) || JUST_NOW.test(t) || t.includes("?")) return { allergens: [] };
+  const aboutMe = /\b(i|i'm|i've|my|me|mujhe|mujhko|main|mera|meri)\b/.test(t) && /\b(allerg\w*|intoleran\w*|vegan)\b/.test(t);
+  const taste = tasteIn(text);
+  // "Never give me egg": a known allergen that is never wanted gets the stronger protection.
+  const never = taste.always ? taste.avoid.filter((a) => (KNOWN_ALLERGENS as readonly string[]).includes(a)) : [];
+  return { allergens: [...new Set([...(aboutMe ? allergensIn(text) : []), ...never])], diet: dietIn(text).lasting };
 }
 
 /** `lasting` is a statement about the person. `now` covers only this request, such as "a vegetarian dinner". */

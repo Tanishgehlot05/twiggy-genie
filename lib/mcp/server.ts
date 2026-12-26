@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import { normaliseDislikes } from "../dislikes";
 import { RuleError } from "../errors";
 import { normaliseAllergens, parseDiet, type Diet } from "../policy";
 import { addToCart, viewCart } from "../services/cart";
@@ -14,7 +15,9 @@ const limits = {
   avoid_allergens: z.array(z.string()).optional().describe("Extra allergens to avoid for this request, on top of the saved profile. Cannot loosen the profile."),
   diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional().describe("A stricter diet for this request. Cannot loosen the profile."),
 };
-const toLimits = (a: { avoid_allergens?: string[]; diet?: string }) => ({
+const taste = { avoid_ingredients: z.array(z.string().max(40)).max(20).optional().describe("Ingredients the user does not want now, such as onion. A preference, not an allergy: matching dishes are left out of results but can still be ordered.") };
+const toLimits = (a: { avoid_allergens?: string[]; diet?: string; avoid_ingredients?: string[] }) => ({
+  dislikes: normaliseDislikes(a.avoid_ingredients ?? []),
   avoid: normaliseAllergens(a.avoid_allergens ?? []), diet: a.diet ? (parseDiet(a.diet) as Diet) : undefined,
 });
 
@@ -30,7 +33,7 @@ const cart = {
   empty: z.boolean(), restaurant: z.object({ id: z.string(), name: z.string() }).nullable(),
   items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number(), line_total: z.number(), spice_level: z.number() })),
   total: z.number(), currency: z.string(), prep_minutes: z.number(), travel_minutes: z.number(), eta_minutes: z.number(), delivery_address: z.string(),
-  profile_limits: z.object({ diet: z.string(), allergens: z.array(z.string()), budget: z.number() }),
+  profile_limits: z.object({ diet: z.string(), allergens: z.array(z.string()), dislikes: z.array(z.string()), budget: z.number() }),
 };
 const status = z.enum([...STATUSES, "CANCELLED"]);
 const order = {
@@ -82,12 +85,12 @@ export function createMcpServer(user: User): McpServer {
       sort: z.enum(["best", "price", "rating", "eta"]).optional(),
       include_closed: z.boolean().optional().describe("Also list closed restaurants. They cannot take orders."),
       limit: z.number().int().min(1).max(20).optional().describe("Number of restaurants, 5 by default"),
-      ...limits,
+      ...limits, ...taste,
     },
     {
       results: z.array(z.object({ restaurant, dishes: z.array(dish) })), total_matches: z.number(),
       applied: z.object({ city: z.string(), diet: z.string(), avoiding: z.array(z.string()) }),
-      hidden_for_safety: z.object({ allergens: z.number(), diet: z.number() }),
+      hidden_for_safety: z.object({ allergens: z.number(), diet: z.number() }), hidden_for_taste: z.number(),
       note: z.string().optional().describe("Read this: it says when the results are not what was asked for"),
       nearest_safe_options: z.array(z.object({ relaxed: z.string(), restaurant: z.object({ id: z.string(), name: z.string() }), dish })).optional(),
     }, reads,
@@ -97,8 +100,8 @@ export function createMcpServer(user: User): McpServer {
     }));
 
   tool("get_menu", "Get a menu", "The full menu of one restaurant. Each dish says whether this user may order it, and why not.",
-    { restaurant_id: z.string().describe("For example R001"), ...limits },
-    { restaurant, allowed_count: z.number(), dishes: z.array(dish.extend({ allowed: z.boolean(), blocked_reason: z.string().optional() })) }, reads,
+    { restaurant_id: z.string().describe("For example R001"), ...limits, ...taste },
+    { restaurant, allowed_count: z.number(), dishes: z.array(dish.extend({ allowed: z.boolean(), blocked_reason: z.string().optional(), may_contain_disliked: z.string().optional() })) }, reads,
     (a) => getMenu(user, a.restaurant_id, toLimits(a)));
 
   tool("add_to_cart", "Add or change a dish",
@@ -116,7 +119,7 @@ export function createMcpServer(user: User): McpServer {
 
   tool("preview_order", "Preview the order",
     "Rechecks every rule and returns a confirmation id valid for 5 minutes, with a safety receipt to show the user. This does not place the order.",
-    { max_total: z.number().positive().optional().describe("The most the user said they want to pay in total, in rupees"), ...limits },
+    { max_total: z.number().positive().optional().describe("The most the user said they want to pay in total, in rupees"), ...limits, ...taste },
     {
       confirmation_id: z.string(), expires_at: z.string(), ...cart,
       safety_receipt: z.array(z.object({ check: z.string(), status: z.enum(["pass", "warn", "fail"]), detail: z.string() })),

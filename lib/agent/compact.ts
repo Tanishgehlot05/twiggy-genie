@@ -9,7 +9,7 @@ export function compactResult({ name, ok, result: r }: { name: string; ok: boole
   if (!ok) return { error: { ...r.error, checks: undefined } };
   switch (name) {
     case "search_restaurants": return {
-      total_matches: r.total_matches, hidden_for_safety: r.hidden_for_safety, note: r.note,
+      total_matches: r.total_matches, hidden_for_safety: r.hidden_for_safety, hidden_for_taste: r.hidden_for_taste || undefined, note: r.note,
       results: r.results.map((g: Any) => ({ restaurant: `${g.restaurant.id} ${g.restaurant.name}, ${g.restaurant.cuisine}, rated ${g.restaurant.rating}${g.restaurant.is_open ? "" : ", CLOSED"}`, dishes: g.dishes.map(dish) })),
       nearest_safe_options: r.nearest_safe_options?.map((n: Any) => `${dish(n.dish)} at ${n.restaurant.name} (relaxed: ${n.relaxed})`),
     };
@@ -26,7 +26,7 @@ export function compactResult({ name, ok, result: r }: { name: string; ok: boole
 
 /** Code adds the diet to every call, so the model does not need that field. */
 export function slimSchema(schema: Any): Any {
-  const { diet: _diet, include_closed: _closed, ...properties } = schema.properties ?? {};
+  const { diet: _diet, include_closed: _closed, avoid_ingredients: _taste, ...properties } = schema.properties ?? {};
   if (properties.avoid_allergens) properties.avoid_allergens = { type: "array", items: { type: "string" }, description: "Allergens the user mentioned" };
   return { type: "object", properties, required: schema.required, additionalProperties: false };
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb, profiles, tokens, users } from "../db";
+import { normaliseDislikes } from "../dislikes";
 import { RuleError } from "../errors";
 import { CITIES, parseCity } from "../geo";
 import { normaliseAllergens, parseDiet, type Diet } from "../policy";
@@ -9,8 +10,8 @@ import { normaliseAllergens, parseDiet, type Diet } from "../policy";
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; budget: number };
-export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; budget?: number };
+export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; dislikes: string[]; budget: number };
+export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; dislikes?: string[]; budget?: number };
 
 const bad = (message: string) => new RuleError("INVALID_PROFILE", message, {}, 400);
 
@@ -29,6 +30,7 @@ function cleanProfile(input: ProfileInput) {
     address: input.address?.trim() || `City centre, ${city}`,
     lat: near ? input.lat! : centre.lat, lng: near ? input.lng! : centre.lng,
     allergens: normaliseAllergens(input.allergens ?? []),
+    dislikes: normaliseDislikes(input.dislikes ?? []),
   };
 }
 
