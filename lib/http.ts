@@ -1,0 +1,54 @@
+import { cookies } from "next/headers";
+import { ZodError, type ZodType } from "zod";
+import { RuleError } from "./errors";
+import { issueToken, userFromToken, type User } from "./services/users";
+
+const COOKIE = "twiggy_session";
+
+export async function currentUser(): Promise<User | null> {
+  return userFromToken((await cookies()).get(COOKIE)?.value, "browser");
+}
+export async function startSession(userId: string) {
+  (await cookies()).set(COOKIE, await issueToken(userId, "session"), {
+    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 14 * 86400,
+  });
+}
+export async function endSession(): Promise<string | undefined> {
+  const jar = await cookies();
+  const token = jar.get(COOKIE)?.value;
+  jar.delete(COOKIE);
+  return token;
+}
+
+/** Turns thrown rules into JSON errors, and refuses writes sent from another website. */
+export function open<C>(run: (req: Request, ctx: C) => Promise<Response | object>) {
+  return async (req: Request, ctx: C) => {
+    try {
+      if (req.method !== "GET" && req.headers.get("sec-fetch-site") === "cross-site") throw new RuleError("FORBIDDEN", "Cross-site request refused.", {}, 403);
+      const out = await run(req, ctx);
+      return out instanceof Response ? out : Response.json(out);
+    } catch (e) {
+      if (e instanceof RuleError) return Response.json({ error: e.toJSON() }, { status: e.status });
+      if (e instanceof ZodError) return Response.json({ error: { code: "INVALID_INPUT", message: e.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ") } }, { status: 400 });
+      console.error(e);
+      return Response.json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong. Try again." } }, { status: 500 });
+    }
+  };
+}
+export function signedIn<C>(run: (user: User, req: Request, ctx: C) => Promise<Response | object>) {
+  return open<C>(async (req, ctx) => {
+    const user = await currentUser();
+    if (!user) throw new RuleError("NOT_SIGNED_IN", "Log in first.", {}, 401);
+    return run(user, req, ctx);
+  });
+}
+export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  return schema.parse(await req.json().catch(() => ({})));
+}
+
+/** Never built from the Host header: Genie sends a user's token to this address. */
+export function appUrl(): string {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return vercel ? `https://${vercel}` : `http://localhost:${process.env.PORT ?? 3000}`;
+}
