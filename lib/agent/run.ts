@@ -8,9 +8,10 @@ import { RuleError } from "../errors";
 import { stricterDiet, type Diet } from "../policy";
 import { listOrders } from "../services/orders";
 import { issueToken, revokeToken, type User } from "../services/users";
-import { models, type NamedModel } from "./model";
+import { compactResult, slimSchema } from "./compact";
+import { models, withFallback, type NamedModel } from "./model";
 import { buildPrompt, type ShownDish } from "./prompt";
-import { allergensIn, dietIn, isClearNo, isClearYes } from "./understand";
+import { allergensIn, dietIn, isClearNo, isClearYes, limitIn } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
@@ -62,6 +63,7 @@ export async function runTurn(input: {
   const steps: ToolStep[] = [];
   let pending: Pending | null = null;
   let needsPreview = false;
+  const maxTotal = limitIn(text); // "under 300" covers the whole order
   let shown: ShownDish[] = [];
   let reply = "";
   let modelName = "code";
@@ -131,7 +133,11 @@ export async function runTurn(input: {
       say("No problem, nothing was ordered. Your cart is saved. What would you like to change?");
     } else {
       await converse();
-      if (needsPreview) await call("preview_order", {}); // a changed cart is always previewed, even if the model forgets
+      // Code previews every changed cart. The model cannot forget it, and it saves a model call.
+      if (needsPreview) {
+        const p = await call("preview_order", maxTotal ? { max_total: maxTotal } : {});
+        if (!p.ok) say(`${reply ? "\n\n" : ""}I could not prepare this order: ${p.result.error.message}. What should I change?`);
+      }
       if (pending) say(`${reply ? "\n\n" : ""}Reply yes to order, or tell me what to change.`);
       if (!reply) say("Sorry, I could not work that out. Could you tell me the dish or type of food you want?");
     }
@@ -146,38 +152,33 @@ export async function runTurn(input: {
     const { tools: listed } = await client.listTools();
     const tools: ToolSet = Object.fromEntries(listed.filter((t) => t.name !== "place_order").map((t) => [t.name, tool({
       description: t.description,
-      inputSchema: jsonSchema<Record<string, unknown>>(t.inputSchema as never),
-      execute: async (args) => (await call(t.name, args)).result,
+      inputSchema: jsonSchema<Record<string, unknown>>(slimSchema(t.inputSchema) as never),
+      execute: async (args) => compactResult(await call(t.name, args)),
     })]));
     const [cart, past] = await Promise.all([client.callTool({ name: "view_cart", arguments: {} }), listOrders(user, 5)]);
     const usual = [...new Set(past.filter((o) => o.status !== "CANCELLED").flatMap((o) => o.items.map((i) => `${i.dish_id} ${i.name} from ${o.restaurant.name}`)))].slice(0, 5);
     const lastShown = history.findLast((m) => m.shown?.length)?.shown ?? [];
 
     let failure: unknown;
-    for (const { name, model } of available) {
-      modelName = name;
-      failure = undefined;
-      const result = streamText({
-        model, tools, stopWhen: isStepCount(MAX_STEPS), temperature: 0.2, maxRetries: 1, abortSignal: input.signal, onError: () => {},
-        instructions: buildPrompt(user, cart.structuredContent, now, lastShown, usual),
-        messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
-      });
-      for await (const part of result.stream) {
-        if (part.type === "text-delta") say(part.text);
-        else if (part.type === "text-start" && reply && !/\s$/.test(reply)) say("\n\n");
-        else if (part.type === "error") failure = part.error;
-        else if (part.type === "finish") { tokens.input += part.totalUsage.inputTokens ?? 0; tokens.output += part.totalUsage.outputTokens ?? 0; }
-      }
-      if (!failure) return;
-      console.error(`model ${name} failed`, failure instanceof Error ? failure.message : failure);
-      if (steps.length || reply) break; // tools already ran, so starting over could add dishes twice
+    const used = new Set<string>();
+    const result = streamText({
+      model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
+      tools, stopWhen: isStepCount(MAX_STEPS), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual),
+      messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
+    });
+    for await (const part of result.stream) {
+      if (part.type === "text-delta") say(part.text);
+      else if (part.type === "text-start" && reply && !/\s$/.test(reply)) say("\n\n");
+      else if (part.type === "error") failure = part.error;
+      else if (part.type === "finish") { tokens.input += part.totalUsage.inputTokens ?? 0; tokens.output += part.totalUsage.outputTokens ?? 0; }
     }
+    if (!failure || steps.length || reply) return; // work already done is kept, and a changed cart still gets its preview
     // A refused key never recovers by waiting, so callers must be able to tell it from a rate limit.
-    const cause = ((failure as { lastError?: unknown })?.lastError ?? failure) as { statusCode?: number } | undefined;
-    if (!steps.length && !reply && [400, 401, 403, 404].includes(cause?.statusCode ?? 0)) {
+    if ([400, 401, 403, 404].includes((failure as { statusCode?: number }).statusCode ?? 0)) {
       throw new RuleError("MODEL_REJECTED", "Genie's language model refused the request. The site owner needs to check the model key.", {}, 503);
     }
-    if (failure && !steps.length && !reply) throw new RuleError("MODEL_BUSY", "Genie is busy right now. Please try again in a minute.", {}, 503);
+    throw new RuleError("MODEL_BUSY", "Genie is busy right now. Please try again in a minute.", {}, 503);
   }
 
   const ms = Date.now() - started;

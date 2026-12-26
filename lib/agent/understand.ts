@@ -40,3 +40,10 @@ export function dietIn(text: string): { lasting?: Diet; now?: Diet } {
   const now = jain ? "jain" : veg ? "veg" : undefined;
   return { lasting, now: lasting && now ? stricterDiet(lasting, now) : (now ?? lasting) };
 }
+
+/** "under 300", "300 ke andar", "max ₹300". Times such as "under 30 minutes" are not prices. */
+export function limitIn(text: string): number | undefined {
+  const m = /\b(?:under|below|within|less than|up ?to|max(?:imum)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})\b(?!\s*(?:min|hour|hr))/i.exec(text)
+    ?? /(\d{2,6})\s*(?:₹|rs\.?|rupees|rupaye)?\s*(?:ke|se)\s*(?:andar|kam|neeche)/i.exec(text);
+  return m ? Number(m[1]) : undefined;
+}

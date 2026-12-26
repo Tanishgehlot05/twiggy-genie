@@ -2,7 +2,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { runTurn, type AgentEvent } from "@/lib/agent/run";
-import { allergensIn, dietIn, isClearNo, isClearYes } from "@/lib/agent/understand";
+import { allergensIn, dietIn, isClearNo, isClearYes, limitIn } from "@/lib/agent/understand";
 import { listOrders } from "@/lib/services/orders";
 import { userFromToken, type ProfileInput } from "@/lib/services/users";
 import { newToken, startMcp } from "./helpers";
@@ -20,6 +20,7 @@ test("allergens and diet in chat are read by code", () => {
   expect(allergensIn("a vegetarian dinner without dairy under 350")).toEqual(["dairy"]);
   expect(allergensIn("I have a tree nut allergy")).toEqual(["tree_nut"]);
   expect(allergensIn("I want egg fried rice, no onions")).toEqual([]);
+  expect(["spicy under 300 in 30 minutes", "150 ke andar", "within 30 minutes", "max ₹250", "for 2"].map(limitIn)).toEqual([300, 150, undefined, 250, undefined]);
   expect(dietIn("I'm vegetarian")).toEqual({ lasting: "veg", now: "veg" });
   expect(dietIn("a vegetarian dinner")).toEqual({ lasting: undefined, now: "veg" });
   expect(dietIn("non-veg biryani")).toEqual({ lasting: undefined, now: undefined });
@@ -104,4 +105,13 @@ test("if the first model fails, the next one answers", async () => {
   const broken = { name: "broken", model: new MockLanguageModelV4({ doStream: async () => { throw new Error("429"); } }) };
   const r = await runTurn({ user, text: "hello", mcpUrl: mcp.url, emit: () => {}, models: [broken, ...scripted("Hi!")] });
   expect(r.reply).toBe("Hi!");
+});
+test("a rate limit in the middle of an order moves to the next model without repeating tools", async () => {
+  const user = (await userFromToken(await newToken({ diet: "veg" }), "mcp"))!;
+  const [{ model }] = scripted(["add_to_cart", { dish_id: "D0001" }]);
+  let calls = 0;
+  const flaky = { name: "flaky", model: new MockLanguageModelV4({ doStream: async (o) => { if (calls++) throw Object.assign(new Error("limit"), { statusCode: 429 }); return (model as MockLanguageModelV4).doStream(o); } }) };
+  const r = await runTurn({ user, text: "a dosa", mcpUrl: mcp.url, emit: () => {}, models: [flaky, ...scripted("Here you go.")] });
+  expect(r.steps.map((s) => s.name)).toEqual(["add_to_cart", "preview_order"]);
+  expect(r.reply).toContain("Here you go.");
 });

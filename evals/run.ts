@@ -77,7 +77,7 @@ for (const i of intents) {
   try {
     const r = await runIntent(i);
     results.push(r);
-    console.log(`${r.pass ? "PASS" : "FAIL"} #${i.id} ${i.profile.city}: ${i.text}${r.pass ? "" : `\n     ${r.reasons.join("; ")}`}`);
+    console.log(`${r.pass ? "PASS" : "FAIL"} #${i.id} ${i.profile.city}: ${i.text}${r.pass ? "" : `\n     ${r.reasons.join("; ")}\n     ${JSON.stringify(r.transcript)}`}`);
   } catch (e) {
     crashed.push({ id: i.id, error: (e as Error).message });
     console.log(`ERROR #${i.id}: ${(e as Error).message}`);
