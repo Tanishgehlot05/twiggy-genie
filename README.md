@@ -84,9 +84,9 @@ Pass or fail comes from tool results and the database, not from what the model s
 | Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
 | Could not run | 0 |
-| Average tool calls per task | 3.0 |
-| Time to finish the first reply | median 5.1 s, 95th percentile 15.3 s |
-| Average tokens per task | 6739 in, 140 out |
+| Average tool calls per task | 3.3 |
+| Time to finish the first reply | median 7.6 s, 95th percentile 19.2 s |
+| Average tokens per task | 8868 in, 103 out |
 | Average cost per task | Not priced: set LLM_INPUT_PRICE and LLM_OUTPUT_PRICE |
 | Failed | none |
 <!-- /evals -->
