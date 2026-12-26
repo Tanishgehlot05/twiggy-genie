@@ -10,7 +10,7 @@ There are three parts in one Next.js app:
 
 Safety rules live in code below MCP, so they hold for any assistant. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Live:** _add the link after deploying_
+**Live:** https://twiggy-genie-sepia-two.vercel.app (MCP server: `https://twiggy-genie-sepia-two.vercel.app/mcp`)
 
 ## Try it
 
