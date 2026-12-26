@@ -95,10 +95,10 @@ Pass or fail comes from tool results and the database, not from what the model s
 | Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
 | Could not run | 0 |
-| Average tool calls per task | 3.3 |
-| Time to finish the first reply | median 7.6 s, 95th percentile 19.2 s |
-| Average tokens per task | 8868 in, 103 out |
-| Average cost per task | Not priced: set LLM_INPUT_PRICE and LLM_OUTPUT_PRICE |
+| Average tool calls per task | 2.9 |
+| Time to finish the first reply | median 5.4 s, 95th percentile 18.1 s |
+| Average tokens per task | 7970 in, 107 out |
+| Average cost per task | $0.0027 at list price ($0.3 in, $2.5 out per million tokens). The run used free tiers, so nothing was paid. |
 | Failed | none |
 <!-- /evals -->
 
