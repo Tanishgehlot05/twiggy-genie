@@ -89,14 +89,20 @@ export type SearchInput = Limits & {
   maxEta?: number; sort?: "best" | "price" | "rating" | "eta"; limit?: number; includeClosed?: boolean;
 };
 
-export async function search(user: User, input: SearchInput) {
+type SearchResult = {
+  results: { restaurant: ReturnType<typeof restaurantView>; dishes: ReturnType<typeof dishView>[] }[];
+  total_matches: number; applied: { city: string; diet: string; avoiding: string[] }; hidden_for_safety: { allergens: number; diet: number };
+  note?: string; nearest_safe_options?: { relaxed: string; restaurant: { id: string; name: string }; dish: ReturnType<typeof dishView> }[];
+};
+
+export async function search(user: User, input: SearchInput): Promise<SearchResult> {
   const { restaurants: all } = await getCatalogue();
   const { diet, avoid } = effectiveLimits(user, { ...input, diet: input.veg ? stricterDiet("veg", input.diet) : input.diet });
   const terms = words(input.query ?? "").map(stem).filter((w) => !FILLER.has(w));
   const cuisine = input.cuisine?.trim().toLowerCase();
   const blocked: Record<string, number> = {};
 
-  type Hit = { r: Restaurant; d: Dish; eta: number; matched: number };
+  type Hit = { r: Restaurant; d: Dish; eta: number; matched: number; missing: string[] };
   const pool: Hit[] = [];
   for (const r of all.values()) {
     if (r.city !== user.city || (!r.isOpen && !input.includeClosed)) continue;
@@ -110,7 +116,7 @@ export async function search(user: User, input: SearchInput) {
       if (terms.length && !matched) continue;
       const violation = checkDish(d, diet, avoid);
       if (violation) { blocked[violation.code] = (blocked[violation.code] ?? 0) + 1; continue; }
-      pool.push({ r, d, eta: d.prepMinutes + travel, matched });
+      pool.push({ r, d, eta: d.prepMinutes + travel, matched, missing: terms.filter((t) => !text.has(t) && !place.has(t)) });
     }
   }
   // Keep only the best match level, so "paneer biryani" does not return every biryani.
@@ -143,12 +149,25 @@ export async function search(user: User, input: SearchInput) {
     const h = relevant.filter((x) => passes(x, name)).sort((a, b) => by(b) - by(a))[0];
     return h ? [{ relaxed: name, restaurant: { id: h.r.id, name: h.r.name }, dish: dishView(h.d, h.r, user) }] : [];
   });
+  if (!hits.length && !nearest.length && terms.length) {
+    // The dish is not sold in this city, or every version of it is unsafe: suggest something else that fits the other limits.
+    const other = await search(user, { ...input, query: undefined, limit: 2 });
+    nearest.push(...other.results.map((g) => ({ relaxed: "query", restaurant: { id: g.restaurant.id, name: g.restaurant.name }, dish: g.dishes[0] })));
+  }
+
+  // Say so when the results are only a partial match, so nobody serves paneer tikka as "paneer biryani".
+  const missing = hits[0]?.missing ?? (terms.length ? terms : []);
+  const why = blocked.ALLERGEN_BLOCKED || blocked.DIET_BLOCKED ? "Matching dishes were hidden because they are unsafe for this user, or" : "It may be that";
+  const note = !missing.length ? undefined : hits.length
+    ? `Partial match only: nothing available matches "${missing.join(" ")}". ${why} no open restaurant in ${user.city} sells it. Tell the user before offering these.`
+    : `Nothing matches this request. ${why} no open restaurant in ${user.city} sells it within these limits.`;
 
   return {
     results: [...groups.values()].slice(0, input.limit ?? 5),
     total_matches: hits.length,
     applied: { city: user.city, diet, avoiding: avoid },
     hidden_for_safety: { allergens: blocked.ALLERGEN_BLOCKED ?? 0, diet: blocked.DIET_BLOCKED ?? 0 },
+    ...(note && { note }),
     ...(nearest.length && { nearest_safe_options: nearest }),
   };
 }

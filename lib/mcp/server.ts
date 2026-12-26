@@ -88,6 +88,7 @@ export function createMcpServer(user: User): McpServer {
       results: z.array(z.object({ restaurant, dishes: z.array(dish) })), total_matches: z.number(),
       applied: z.object({ city: z.string(), diet: z.string(), avoiding: z.array(z.string()) }),
       hidden_for_safety: z.object({ allergens: z.number(), diet: z.number() }),
+      note: z.string().optional().describe("Read this: it says when the results are not what was asked for"),
       nearest_safe_options: z.array(z.object({ relaxed: z.string(), restaurant: z.object({ id: z.string(), name: z.string() }), dish })).optional(),
     }, reads,
     (a) => search(user, {
