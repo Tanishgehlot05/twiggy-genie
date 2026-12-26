@@ -172,6 +172,11 @@ export async function runTurn(input: {
       console.error(`model ${name} failed`, failure instanceof Error ? failure.message : failure);
       if (steps.length || reply) break; // tools already ran, so starting over could add dishes twice
     }
+    // A refused key never recovers by waiting, so callers must be able to tell it from a rate limit.
+    const cause = ((failure as { lastError?: unknown })?.lastError ?? failure) as { statusCode?: number } | undefined;
+    if (!steps.length && !reply && [400, 401, 403, 404].includes(cause?.statusCode ?? 0)) {
+      throw new RuleError("MODEL_REJECTED", "Genie's language model refused the request. The site owner needs to check the model key.", {}, 503);
+    }
     if (failure && !steps.length && !reply) throw new RuleError("MODEL_BUSY", "Genie is busy right now. Please try again in a minute.", {}, 503);
   }
 
