@@ -25,6 +25,7 @@ export type AgentEvent =
 
 type Message = { role: "user" | "assistant"; content: string; shown?: ShownDish[] };
 
+const YES_PROMPT = "Reply yes to order, or tell me what to change.";
 const MAX_STEPS = 8;
 const HISTORY = 16;
 const DAILY_TURNS = Number(process.env.DAILY_TURN_LIMIT ?? 100);
@@ -138,7 +139,7 @@ export async function runTurn(input: {
         const p = await call("preview_order", maxTotal ? { max_total: maxTotal } : {});
         if (!p.ok) say(`${reply ? "\n\n" : ""}I could not prepare this order: ${p.result.error.message}. What should I change?`);
       }
-      if (pending) say(`${reply ? "\n\n" : ""}Reply yes to order, or tell me what to change.`);
+      if (pending && !/reply yes\b/i.test(reply)) say(`${reply ? "\n\n" : ""}${YES_PROMPT}`);
       if (!reply) say("Sorry, I could not work that out. Could you tell me the dish or type of food you want?");
     }
   } finally {
@@ -182,7 +183,8 @@ export async function runTurn(input: {
   }
 
   const ms = Date.now() - started;
-  const messages: Message[] = [...history, { role: "user", content: text }, { role: "assistant", content: reply, ...(shown.length && { shown }) }];
+  // The app's own closing line is left out of the history, or the model starts to copy it.
+  const messages: Message[] = [...history, { role: "user", content: text }, { role: "assistant", content: reply.replace(YES_PROMPT, "").trim() || "Here is your order preview.", ...(shown.length && { shown }) }];
   await db.update(chats).set({ messages: messages.slice(-40), pending, constraints: lasting }).where(eq(chats.id, chatId));
   await db.insert(agentRuns).values({
     id: randomUUID(), userId: user.id, chatId, model: modelName, inputTokens: tokens.input, outputTokens: tokens.output, latencyMs: ms,
