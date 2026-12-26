@@ -2,7 +2,9 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { runTurn, type AgentEvent } from "@/lib/agent/run";
-import { allergensIn, dietIn, isClearNo, isClearYes, limitIn } from "@/lib/agent/understand";
+import { allergensIn, dietIn, isClearNo, isClearYes, limitIn, swappedOut } from "@/lib/agent/understand";
+import { addToCart } from "@/lib/services/cart";
+import { search } from "@/lib/services/catalogue";
 import { listOrders } from "@/lib/services/orders";
 import { userFromToken, type ProfileInput } from "@/lib/services/users";
 import { newToken, startMcp } from "./helpers";
@@ -24,6 +26,13 @@ test("allergens and diet in chat are read by code", () => {
   expect(dietIn("I'm vegetarian")).toEqual({ lasting: "veg", now: "veg" });
   expect(dietIn("a vegetarian dinner")).toEqual({ lasting: undefined, now: "veg" });
   expect(dietIn("non-veg biryani")).toEqual({ lasting: undefined, now: undefined });
+});
+
+test("the food being swapped out is read by code", () => {
+  const cart = ["Paneer Butter Masala", "Masala Dosa"];
+  for (const t of ["swap the paneer for something less spicy", "replace paneer butter masala with something else", "something lighter instead of the paneer", "paneer ki jagah kuch aur", "पनीर की जगह कुछ कम तीखा दे दो"]) expect(swappedOut(t, cart), t).toBe("paneer");
+  expect(swappedOut("change the masala dosa to something milder", cart)).toBe("dosa");
+  for (const t of ["swap the paneer for paneer tikka", "swap the paneer for another paneer dish", "change the dosa to 2", "change my address to something else", "swap the chicken for something else", "make it two"]) expect(swappedOut(t, cart), t).toBeUndefined();
 });
 
 // ------------------------------------------------ the loop, with a scripted model
@@ -120,4 +129,17 @@ test("a model that never answers is skipped", async () => {
   const user = (await userFromToken(await newToken({ diet: "veg" }), "mcp"))!;
   const r = await runTurn({ user, text: "hello", mcpUrl: mcp.url, emit: () => {}, models: [hung, ...scripted("Hi!")] });
   expect(r.reply).toBe("Hi!");
+});
+
+test("swapping the paneer hides every paneer dish for that turn only", async () => {
+  const c = await chat({ diet: "veg", city: "Bengaluru" });
+  const paneer = (await search(c.user, { query: "paneer" })).results[0].dishes[0];
+  await addToCart(c.user, { dishId: paneer.id, quantity: 2, mode: "add" });
+  const swap = await c.say("swap the paneer for something less spicy", ["search_restaurants", { max_spice: 2, limit: 20 }], "How about these?");
+  expect(swap.steps[0].args.avoid_ingredients).toEqual(["paneer"]);
+  const names = swap.steps[0].result.results.flatMap((g: any) => g.dishes.map((d: any) => d.name));
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.filter((n: string) => /paneer/i.test(n))).toEqual([]);
+  const later = await c.say("show me paneer again", ["search_restaurants", { query: "paneer" }], "Here.");
+  expect(later.steps[0].args.avoid_ingredients).toBeUndefined();
 });

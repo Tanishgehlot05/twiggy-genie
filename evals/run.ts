@@ -90,7 +90,8 @@ const n = results.length || 1;
 const sum = (f: (r: (typeof results)[number]) => number) => results.reduce((s, r) => s + f(r), 0);
 const sorted = results.map((r) => r.first_reply_ms).sort((a, b) => a - b);
 const pct = (p: number) => ((sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0) / 1000).toFixed(1);
-const [inPrice, outPrice] = [Number(process.env.LLM_INPUT_PRICE ?? 0), Number(process.env.LLM_OUTPUT_PRICE ?? 0)];
+// List price of gemini-3.5-flash-lite, which gemini-flash-lite-latest pointed to on 26 Dec 2026, in dollars per million tokens.
+const [inPrice, outPrice] = [Number(process.env.LLM_INPUT_PRICE ?? 0.3), Number(process.env.LLM_OUTPUT_PRICE ?? 2.5)];
 const cost = (sum((r) => r.input_tokens) * inPrice + sum((r) => r.output_tokens) * outPrice) / 1e6 / n;
 const passed = results.filter((r) => r.pass).length;
 
@@ -103,7 +104,7 @@ const table = `| Measure | Result |
 | Average tool calls per task | ${(sum((r) => r.tool_calls) / n).toFixed(1)} |
 | Time to finish the first reply | median ${pct(0.5)} s, 95th percentile ${pct(0.95)} s |
 | Average tokens per task | ${Math.round(sum((r) => r.input_tokens) / n)} in, ${Math.round(sum((r) => r.output_tokens) / n)} out |
-| Average cost per task | ${inPrice || outPrice ? `$${cost.toFixed(5)}` : "Not priced: set LLM_INPUT_PRICE and LLM_OUTPUT_PRICE"} |
+| Average cost per task | $${cost.toFixed(4)} at list price ($${inPrice} in, $${outPrice} out per million tokens). The run used free tiers, so nothing was paid. |
 | Failed | ${results.filter((r) => !r.pass).map((r) => `#${r.id} ${r.reasons[0]}`).join("; ") || "none"} |`;
 console.log(`\n${table}`);
 

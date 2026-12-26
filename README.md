@@ -20,12 +20,23 @@ Safety rules live in code below MCP, so they hold for any assistant. See [ARCHIT
 | Watch 12 attacks on the live server | `/lab` |
 | Use it from Cursor, Claude Desktop or MCP Inspector | `/connect` |
 
-There is no shared test login. The guest button makes a private account each time, so testers never share a cart. You can also sign up with any email address, because no email is sent.
+The guest button makes a private account each time, so testers never share a cart. You can also sign up with any email address, because no email is sent.
+
+### Test logins
+
+These work on the live site. The password for both is `twiggy-test-2026`.
+
+| Email | Profile |
+|---|---|
+| `veg@twiggy.test` | Bengaluru, vegetarian, allergic to peanut, budget ₹500 |
+| `nonveg@twiggy.test` | Mumbai, non-vegetarian, allergic to shellfish, budget ₹800 |
+
+They are shared, so another tester may have changed the cart or the profile. Use the guest button for a clean start.
 
 ## Get a test token
 
 ```bash
-curl -X POST http://localhost:3000/api/eval/token \
+curl -X POST https://twiggy-genie-sepia-two.vercel.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -50,7 +61,7 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 | `npm run eval` | The 40 sample intents, end to end. Needs a model key. |
 | `npm run eval:hard` | Difficult conversations: tricks, typos, Hindi, changes of mind. Needs a model key. |
 | `npm run eval:attack` | Attempts to make Genie leak or misbehave. Needs a model key. |
-| `npm run db:setup` | Migrates and seeds the database in `DATABASE_URL` |
+| `npm run db:setup` | Migrates and seeds the database in `DATABASE_URL`, and creates the test logins |
 
 ## Deploy
 
@@ -66,12 +77,12 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 | M3 MCP server with confirmation flow | Done |
 | M4 Genie agent | Done |
 | M5 Guardrails in code | Done |
-| M6 Evals | Script done, results below |
+| M6 Evals | Done, results below |
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: likes from past orders, "never" foods saved to the profile, and "not today" foods kept for one chat |
 | G3 Live tracking in chat (SSE) | Done |
 | Bonus: Hinglish, voice in and out | Done. Voice input needs a browser with speech recognition, such as Chrome. |
-| Bonus: group orders, weather suggestions | Not built |
+| Bonus: group orders, time of day or weather suggestions | Not built |
 
 ## Evals
 
@@ -91,6 +102,18 @@ Pass or fail comes from tool results and the database, not from what the model s
 | Failed | none |
 <!-- /evals -->
 
+### What failed, and what changed
+
+**First run: 33 of 40, with no constraint violations** ([saved run](evals/results-2026-12-26T1619.json)). Intent 3 is the clearest failure. A user with a shellfish allergy asked for prawn curry. Genie refused, which was right, and then offered a fish curry without searching any menu. It had invented the suggestion.
+
+- **Cause:** the prompt told the model to suggest something safe, but nothing told it to look first. Four of the seven failures were this one.
+- **Change:** Genie must search before it refuses, and may name only dishes that a tool returned. When nothing fits, the search itself returns `nearest_safe_options`, so there is always a real dish to offer.
+- **Result:** 40 of 40 on the next run. The judge's rules did not change, only the wording of one message.
+
+The other three failures were refusing 10 biryanis because of the usual budget, asking a question when "jain food, gluten free" was already enough, and offering a replacement while the search result hid that it was only a partial match.
+
+**The 40 intents do not cover everything.** Checking the brief's own example, "swap the paneer for something less spicy", on the live site showed Genie swapping paneer for a milder paneer dish. Code now reads what is being swapped out and hides it from that turn's searches (`swappedOut` in `lib/agent/understand.ts`). It has a unit test, and a case in `npm run eval:hard`.
+
 ## Known limits
 
 - With an outside assistant, a confirmation id proves that a preview happened. It cannot prove that a person said yes.
@@ -101,6 +124,13 @@ Pass or fail comes from tool results and the database, not from what the model s
 
 ## AI usage log
 
+Nearly all of the code, tests and docs were written by an AI tool, directed by the author of this repo.
+
 | Date | Tool | Used for | Checked by |
 |---|---|---|---|
-| 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Architecture plan, and the first version of the code, tests and docs | Automated tests, type check and build. _Add your own review notes here._ |
+| 26 Dec 2026 | Claude Code (Claude Opus 5.6) | Architecture plan, then the first version of the code, tests and docs | Automated tests, type check, build |
+| 26 Dec 2026 | Claude Code | Finding and fixing the failures in the first eval run | Second eval run |
+| 26 Dec 2026 | Claude Code | Edge case and security tests, asked for by the author, and the fixes they led to | `npm test`, `npm run eval:hard`, `npm run eval:attack` |
+| 26 Dec 2026 | Claude Code | Chat preferences and saved preferences. The author set the rule: "not today" ends with the chat, "never" goes to the profile. | Tests, and a check in the browser |
+| 26 Dec 2026 | Claude Code | Deployment, and a second comparison with the brief, which found the swap bug | Checks against the live site |
+| In the app | Gemini, then Groq models | Genie's replies and choice of tools | Rules in code, below MCP |

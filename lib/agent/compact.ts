@@ -3,7 +3,7 @@
  * Restaurant descriptions are dropped here too, so Genie never sees them at all.
  */
 type Any = any;
-const dish = (d: Any) => `${d.id} ${d.name} ₹${d.price} spice${d.spice_level} ${d.eta_minutes}min rated${d.rating}${d.allergens?.length ? ` has:${d.allergens.join(",")}` : ""}`;
+const dish = (d: Any) => `${d.id} ${d.name} ₹${d.price} spice${d.spice_level} ${d.eta_minutes}min rated${d.rating}${d.allergens?.length ? ` has:${d.allergens.join(",")}` : ""}${d.may_contain_disliked ? ` UNWANTED:${d.may_contain_disliked}` : ""}`;
 
 export function compactResult({ name, ok, result: r }: { name: string; ok: boolean; result: Any }): unknown {
   if (!ok) return { error: { ...r.error, checks: undefined } };
@@ -18,7 +18,7 @@ export function compactResult({ name, ok, result: r }: { name: string; ok: boole
       safe_dishes: r.dishes.filter((d: Any) => d.allowed).map(dish), blocked: r.dishes.filter((d: Any) => !d.allowed).map((d: Any) => d.blocked_reason),
     };
     case "add_to_cart": case "view_cart": case "preview_order": return {
-      restaurant: r.restaurant?.name, items: r.items.map((i: Any) => `${i.quantity} x ${i.dish_id} ${i.name} ₹${i.line_total}`), total: r.total, eta_minutes: r.eta_minutes,
+      restaurant: r.restaurant?.name, items: r.items.map((i: Any) => `${i.quantity} x ${i.dish_id} ${i.name} ₹${i.line_total}${i.spice_level == null ? "" : ` spice${i.spice_level}`}`), total: r.total, eta_minutes: r.eta_minutes,
     };
     default: return { order_id: r.order_id, status: r.status, restaurant: r.restaurant?.name, total: r.total, can_cancel: r.can_cancel, seconds_to_delivery: r.seconds_to_delivery };
   }

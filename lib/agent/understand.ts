@@ -10,7 +10,7 @@ const HINDI: [RegExp, string][] = Object.entries({
   "अंदर": "andar", "कम": "kam", "रुपये|रुपए|रुपया": "rupaye", "हाँ|हां": "haan", "जी": "ji", "ठीक": "theek", "है|हैं": "hai", "कर": "kar", "दीजिए|दीजिये": "dijiye", "दो": "do",
   "करो": "karo", "ऑर्डर|आर्डर": "order", "नहीं|नही": "nahi", "मत": "mat", "लेकिन|पर": "lekin", "से": "se", "के": "ke", "और": "aur", "या": "or", "मंगवा": "mangwa",
   "प्याज़|प्याज": "pyaz", "लहसुन": "lehsun", "आलू": "aloo", "चावल": "chawal", "मशरूम": "mushroom", "टमाटर": "tamatar", "बैंगन": "baingan", "धनिया": "dhania", "नारियल": "nariyal", "अदरक": "adrak", "चिकन": "chicken", "मटन": "mutton", "चीज़|चीज": "cheese",
-  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "बेटे|बेटा|बेटी": "beta",
+  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
 }).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k.normalize("NFC")})(?![\\p{L}\\p{M}])`, "gu"), v]);
 
 function plain(text: string): string {
@@ -105,6 +105,25 @@ export function dietIn(text: string): { lasting?: Diet; now?: Diet } {
   const lasting = said ? (said === "jain" ? "jain" : "veg") : undefined;
   const now = jain ? "jain" : veg ? "veg" : undefined;
   return { lasting, now: lasting && now ? stricterDiet(lasting, now) : (now ?? lasting) };
+}
+
+const OPEN_ENDED = /\b(something|anything|else|another|other|different|less|more|milder|lighter|cheaper|kuch|koi|dusra|doosra)\b/;
+/** Words that describe many dishes, so leaving them out would hide too much. */
+const GENERIC = new Set("butter masala large regular special fried curry light spicy veg dish".split(" "));
+
+/**
+ * "Swap the paneer for something less spicy" means the new dish must not be paneer, so code leaves it out of this turn's searches.
+ * A named replacement ("swap the paneer for paneer tikka", "change the dosa to 2") leaves nothing out.
+ */
+export function swappedOut(text: string, cartNames: string[]): string | undefined {
+  const t = plain(text).replace(/[.!?।]+\s*$/, "");
+  const m = /\b(?:swap|replace|change|exchange|switch)\s+(.+?)\s+(?:for|with|to|by)\s+(.+)$/.exec(t) ?? /^(.+?)\s+(?:ki jagah|ke badle|ke bajay|hata ?ke|hata ?kar)\s+(.+)$/.exec(t);
+  const back = m ? null : /^(.*)\binstead of\s+(.+)$/.exec(t);
+  const [out, wanted] = m ? [m[1], m[2]] : back ? [back[2], back[1]] : ["", ""];
+  if (!OPEN_ENDED.test(wanted)) return undefined;
+  const inCart = new Set(cartNames.flatMap((n) => n.toLowerCase().split(/[^a-z]+/)));
+  const word = out.split(/[^a-z]+/).map((w) => ingredient(w) ?? w).find((w) => w.length > 2 && !GENERIC.has(w) && inCart.has(w));
+  return word && !wanted.split(/[^a-z]+/).some((w) => (ingredient(w) ?? w) === word) ? word : undefined;
 }
 
 /** "under 300", "300 ke andar", "max ₹1,000". Times and distances are not prices. */

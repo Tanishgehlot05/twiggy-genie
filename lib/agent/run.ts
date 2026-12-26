@@ -14,7 +14,7 @@ import { models, withFallback, type NamedModel } from "./model";
 import { makeGuard, PRIVATE_REPLY } from "./guard";
 import { inHindi, phrases, YES_PROMPTS } from "./phrases";
 import { buildPrompt, RULES, type ShownDish } from "./prompt";
-import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, tasteIn } from "./understand";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, swappedOut, tasteIn } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
@@ -34,10 +34,10 @@ type Message = { role: "user" | "assistant"; content: string; shown?: ShownDish[
 const MAX_STEPS = 8;
 const HISTORY = 16;
 const DAILY_TURNS = Number(process.env.DAILY_TURN_LIMIT ?? 100);
-/** These accept avoid_allergens and diet, so chat limits are added to every call. */
 /** A chat left alone this long is a new occasion, so what was said "for now" no longer applies. */
 export const CHAT_IDLE_MS = 2 * 3600_000;
 const TASTE_TOOLS = new Set(["search_restaurants", "get_menu", "preview_order"]);
+/** These accept avoid_allergens and diet, so chat limits are added to every call. */
 const LIMITED_TOOLS = new Set(["search_restaurants", "get_menu", "add_to_cart", "preview_order"]);
 
 export async function runTurn(input: {
@@ -96,6 +96,7 @@ export async function runTurn(input: {
   let needsPreview = false;
   let cutOff = false;
   const maxTotal = limitIn(text); // "under 300" covers the whole order
+  let swapped: string | undefined; // the food being swapped out, for this turn only
   let shown: ShownDish[] = [];
   let reply = "";
   let modelName = "code";
@@ -111,7 +112,8 @@ export async function runTurn(input: {
       const diet = now.diet ? stricterDiet(now.diet as Diet, args.diet as Diet | undefined) : args.diet;
       if (diet) sent.diet = diet;
     }
-    if (TASTE_TOOLS.has(name) && now.dislikes?.length) sent.avoid_ingredients = now.dislikes;
+    const unwanted = [...(now.dislikes ?? []), ...(swapped && name !== "preview_order" ? [swapped] : [])];
+    if (TASTE_TOOLS.has(name) && unwanted.length) sent.avoid_ingredients = unwanted;
     emit({ type: "tool", id, name, args: sent });
     const t = Date.now();
     let ok = false;
@@ -192,7 +194,9 @@ export async function runTurn(input: {
     })]));
     const [cart, past] = await Promise.all([client.callTool({ name: "view_cart", arguments: {} }), listOrders(user, 5)]);
     const usual = [...new Set(past.filter((o) => o.status !== "CANCELLED").flatMap((o) => o.items.map((i) => `${i.dish_id} ${i.name} from ${o.restaurant.name}`)))].slice(0, 5);
-    const lastShown = history.findLast((m) => m.shown?.length)?.shown ?? [];
+    swapped = swappedOut(text, ((cart.structuredContent as any)?.items ?? []).map((i: any) => i.name));
+    const isOut = (name: string) => !!swapped && name.toLowerCase().includes(swapped);
+    const lastShown = (history.findLast((m) => m.shown?.length)?.shown ?? []).filter((d) => !isOut(d.name));
 
     let failure: unknown;
     const guard = makeGuard(RULES);
@@ -200,7 +204,7 @@ export async function runTurn(input: {
     const result = streamText({
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
       tools, stopWhen: isStepCount(MAX_STEPS), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual, saved) + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {
