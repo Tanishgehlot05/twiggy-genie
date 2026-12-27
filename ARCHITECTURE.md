@@ -89,7 +89,8 @@ The dataset does not list onion or garlic. Jain food has neither, so only Jain-f
 | A hijacked model orders or cancels | It never gets `place_order`. It gets `cancel_order` only in a turn where the user mentions cancelling. |
 | Password guessing | 10 tries per email and 30 per address in 10 minutes, with scrypt hashes |
 | Flooding and spent model quota | Limits per address for chat, guest accounts and test tokens, and per user for `/mcp` and daily chat turns |
-| Oversized requests | 100 KB per body and 20 calls per MCP batch |
+| Oversized requests | 100 KB per body, 1 MB per voice recording, and 20 calls per MCP batch |
+| A misheard "yes" places an order | While a preview waits, spoken words go into the message box and the user presses Send. Silent recordings are dropped. |
 | Script injection and framing | React escaping, a Content Security Policy, and no framing |
 | Requests from other sites | SameSite cookies, and cross-site writes are refused |
 

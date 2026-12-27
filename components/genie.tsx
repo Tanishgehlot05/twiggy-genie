@@ -45,14 +45,17 @@ export function Genie({ user: initial }: { user: User }) {
   const [taste, setTaste] = useState<string[]>([]);
   const [speak, setSpeak] = useState(false);
   const [listening, setListening] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [canListen, setCanListen] = useState(false);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const mustRecord = useRef(false);
   const chatId = useRef<string | undefined>(undefined);
   const nextId = useRef(1);
   const end = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    setCanListen("webkitSpeechRecognition" in window || "SpeechRecognition" in window);
+    setCanListen("webkitSpeechRecognition" in window || "SpeechRecognition" in window || (!!navigator.mediaDevices && "MediaRecorder" in window));
     api("/api/cart").then(setCart).catch(() => {});
     api("/api/orders").then(({ orders }) => { if (orders[0] && !["DELIVERED", "CANCELLED"].includes(orders[0].status)) setOrder(orders[0]); }).catch(() => {});
   }, []);
@@ -121,15 +124,69 @@ export function Genie({ user: initial }: { user: User }) {
     setBusy(false);
   }
 
+  /** While a preview waits for a yes, spoken words go into the box first, so a misheard word can never place an order. */
+  function heard(words: string) {
+    if (!words) return setNotice("I did not hear anything. Please try again.");
+    if (!waiting) return void send(words);
+    setText(words); setNotice("Check what I heard, then press Send.");
+  }
+
+  /** The browser's own recognition is used where it works. Brave has the API but no service behind it, and Firefox has neither. */
   function listen() {
+    setNotice("");
+    if (recorder.current) return recorder.current.stop();
     const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+    if (!Recognition || "brave" in navigator || mustRecord.current) return void record();
     const r = new Recognition();
     r.lang = "en-IN"; // also hears Hinglish
-    r.onresult = (e: any) => send(e.results[0][0].transcript);
+    r.onresult = (e: any) => heard(e.results[0][0].transcript);
     r.onend = () => setListening(false);
-    r.onerror = (e: any) => { setListening(false); if (e.error !== "no-speech") setNotice("The microphone is not available. Allow it in your browser, or type instead."); };
+    r.onerror = (e: any) => {
+      setListening(false);
+      if (e.error === "network" || e.error === "service-not-allowed" || e.error === "language-not-supported") { mustRecord.current = true; void record(); }
+      else if (e.error === "not-allowed") setNotice("The microphone is blocked. Allow it for this site in your browser, or type instead.");
+      else if (e.error === "audio-capture") setNotice("No microphone was found. Connect one, or type instead.");
+      else if (e.error !== "aborted") setNotice("I did not hear anything. Please try again.");
+    };
     setListening(true); r.start();
   }
+
+  async function record() {
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) {
+      return setNotice((e as Error).name === "NotFoundError" ? "No microphone was found. Connect one, or type instead." : "The microphone is blocked. Allow it for this site in your browser, or type instead.");
+    }
+    const type = ["audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t));
+    const r = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32_000 });
+    const parts: Blob[] = [];
+    // The speech service invents words for silence, such as "Thank you", so the page checks that somebody spoke.
+    const sound = new AudioContext(), meter = sound.createAnalyser(), wave = new Float32Array(meter.fftSize);
+    sound.createMediaStreamSource(stream).connect(meter);
+    let loud = 0;
+    const measure = setInterval(() => {
+      meter.getFloatTimeDomainData(wave);
+      if (Math.sqrt(wave.reduce((t, x) => t + x * x, 0) / wave.length) > 0.01) loud++;
+    }, 50);
+    r.ondataavailable = (e) => parts.push(e.data);
+    r.onstop = async () => {
+      clearTimeout(limit); clearInterval(measure); void sound.close();
+      stream.getTracks().forEach((t) => t.stop());
+      recorder.current = null; setListening(false); setNotice("");
+      if (loud < 4) return setNotice("I did not hear anything. Check the microphone, then try again.");
+      setWriting(true);
+      try {
+        const res = await fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": r.mimeType || "audio/webm" }, body: new Blob(parts) });
+        const out = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(out?.error?.message ?? "Voice did not work. Please type instead.");
+        heard(out.text);
+      } catch (e) { setNotice((e as Error).message); }
+      setWriting(false);
+    };
+    const limit = setTimeout(() => r.state !== "inactive" && r.stop(), 20_000);
+    recorder.current = r; setListening(true); r.start();
+    setNotice("Recording. Press Stop when you finish speaking.");
+  }
+
   async function act(run: () => Promise<void>) { setNotice(""); try { await run(); } catch (e) { setNotice((e as Error).message); } }
   const setQuantity = (dish_id: string, quantity: number) => act(async () => setCart(await api("/api/cart", "POST", { dish_id, quantity, mode: "set" })));
 
@@ -169,12 +226,12 @@ export function Genie({ user: initial }: { user: User }) {
           ))}
           <div ref={end} />
         </div>
-        {notice && <p className="error" role="alert">{notice}</p>}
+        {notice && <p className={listening ? "hint" : "error"} role="alert">{notice}</p>}
         {waiting && <div className="quick"><button className="primary" onClick={() => send("yes")}>Yes, order it</button><button onClick={() => send("no")}>Not yet</button></div>}
         {taste.length > 0 && <p className="hint">In this chat only: no {taste.join(", ").replaceAll("_", " ")}</p>}
         <form className="ask" onSubmit={(e) => { e.preventDefault(); send(text); }}>
           <input aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask in English or Hinglish" maxLength={1000} />
-          {canListen && <button type="button" onClick={listen} disabled={busy || listening}>{listening ? "Listening" : "Speak"}</button>}
+          {canListen && <button type="button" onClick={listen} disabled={busy || writing || (listening && !recorder.current)}>{writing ? "Writing" : !listening ? "Speak" : recorder.current ? "Stop" : "Listening"}</button>}
           <button className="primary" disabled={busy || !text.trim()}>Send</button>
         </form>
         {canListen && <label className="voice"><input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />Read replies aloud</label>}

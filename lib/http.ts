@@ -42,8 +42,8 @@ export function signedIn<C>(run: (user: User, req: Request, ctx: C) => Promise<R
     return run(user, req, ctx);
   });
 }
-/** Reads at most 100 KB, whatever the Content-Length header claims. */
-export async function readLimited(req: Request, max = 100_000): Promise<string> {
+/** Stops reading at the limit, whatever the Content-Length header claims. */
+export async function readBytes(req: Request, max: number): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (const reader = req.body?.getReader(); reader;) {
@@ -52,8 +52,9 @@ export async function readLimited(req: Request, max = 100_000): Promise<string> 
     if ((size += value.length) > max) { await reader.cancel(); throw new RuleError("TOO_LARGE", "The request is too large.", {}, 413); }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
+export const readLimited = async (req: Request, max = 100_000) => (await readBytes(req, max)).toString("utf8");
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
   const text = await readLimited(req);
   let data: unknown;
