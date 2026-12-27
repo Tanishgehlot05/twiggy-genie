@@ -23,7 +23,7 @@ const TEST_LOGINS = [
 ];
 for (const { email, profile } of TEST_LOGINS) {
   const [found] = await db.select().from(users).where(eq(users.email, email));
-  if (found) await db.update(profiles).set({ ...profile, dislikes: [] }).where(eq(profiles.userId, found.id));
+  if (found) await db.update(profiles).set({ ...profile, dislikes: [], vegDays: [] }).where(eq(profiles.userId, found.id));
   else await signUp(email, "twiggy-test-2026", profile);
 }
 console.log("Database is migrated and seeded, and the test logins are ready.");

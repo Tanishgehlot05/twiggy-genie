@@ -5,13 +5,13 @@ import { getDb, profiles, tokens, users } from "../db";
 import { normaliseDislikes } from "../dislikes";
 import { RuleError } from "../errors";
 import { CITIES, parseCity } from "../geo";
-import { normaliseAllergens, parseDiet, type Diet } from "../policy";
+import { DAYS, normaliseAllergens, parseDiet, type Diet } from "../policy";
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; dislikes: string[]; budget: number };
-export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; dislikes?: string[]; budget?: number };
+export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; dislikes: string[]; vegDays: string[]; budget: number };
+export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; dislikes?: string[]; vegDays?: string[]; budget?: number };
 
 const bad = (message: string) => new RuleError("INVALID_PROFILE", message, {}, 400);
 
@@ -22,6 +22,8 @@ function cleanProfile(input: ProfileInput) {
   if (!city) throw bad(`city must be one of: ${Object.keys(CITIES).join(", ")}`);
   const budget = Math.round(input.budget ?? 500);
   if (!(budget > 0 && budget <= 100_000)) throw bad("budget must be between 1 and 100000 rupees");
+  const chosen = (input.vegDays ?? []).map((d) => d.trim().slice(0, 3).toLowerCase()).filter(Boolean);
+  if (chosen.some((d) => !(DAYS as readonly string[]).includes(d))) throw bad("vegDays must be days of the week, such as tue");
   // Coordinates far from the city would break every delivery estimate, so fall back to its centre.
   const centre = CITIES[city];
   const near = input.lat != null && input.lng != null && Math.abs(input.lat - centre.lat) < 0.4 && Math.abs(input.lng - centre.lng) < 0.4;
@@ -31,6 +33,7 @@ function cleanProfile(input: ProfileInput) {
     lat: near ? input.lat! : centre.lat, lng: near ? input.lng! : centre.lng,
     allergens: normaliseAllergens(input.allergens ?? []),
     dislikes: normaliseDislikes(input.dislikes ?? []),
+    vegDays: DAYS.filter((d) => chosen.includes(d)),
   };
 }
 

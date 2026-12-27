@@ -3,7 +3,7 @@ import { dislikedIn } from "../dislikes";
 import { RuleError } from "../errors";
 import { travelMinutes } from "../geo";
 import { cleanDescription } from "../injection";
-import { checkDish, dishAllergens, stricterDiet, type Diet } from "../policy";
+import { checkDish, dietOn, dishAllergens, stricterDiet, type Diet } from "../policy";
 import type { User } from "./users";
 
 export type Restaurant = Omit<typeof restaurants.$inferSelect, "description"> & { description: string; removedText: string[]; dishes: Dish[] };
@@ -39,7 +39,7 @@ export async function findDish(id: string): Promise<Dish> {
 
 /** Combines the profile with anything stricter said in this request. A request can never loosen the profile. */
 export const effectiveLimits = (user: User, extra: Limits = {}) => ({
-  diet: stricterDiet(user.diet, extra.diet),
+  diet: stricterDiet(dietOn(user.diet, user.vegDays).diet, extra.diet),
   avoid: [...new Set([...user.allergens, ...(extra.avoid ?? [])])],
   dislikes: [...new Set([...user.dislikes, ...(extra.dislikes ?? [])])],
 });

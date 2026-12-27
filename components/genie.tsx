@@ -279,7 +279,7 @@ export function Genie({ user: initial }: { user: User }) {
           {log.length === 0 && (
             <div className="start">
               <h1>What would you like to eat, {user.name.split(" ")[0]}?</h1>
-              <p>Ordering in {user.city}. Diet: {user.diet}. {user.allergens.length ? `Always avoiding ${user.allergens.join(", ").replaceAll("_", " ")}.` : "No allergies saved."}{user.dislikes.length > 0 && ` Never: ${user.dislikes.join(", ").replaceAll("_", " ")}.`}</p>
+              <p>Ordering in {user.city}. Diet: {user.diet}{user.vegDays.length > 0 && `, veg only on ${user.vegDays.map((d) => d[0].toUpperCase() + d.slice(1)).join(", ")}`}. {user.allergens.length ? `Always avoiding ${user.allergens.join(", ").replaceAll("_", " ")}.` : "No allergies saved."}{user.dislikes.length > 0 && ` Never: ${user.dislikes.join(", ").replaceAll("_", " ")}.`}</p>
               <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => send(i)}>{i}</button>)}</div>
             </div>
           )}

@@ -6,6 +6,7 @@ export {}; // makes this file a module
 try { process.loadEnvFile(".env.local"); } catch { /* keys may already be set */ }
 process.env.DATABASE_URL = "";
 process.env.PGLITE_DIR = "memory";
+const { dayInIndia } = await import("../lib/policy");
 const { runTurn } = await import("../lib/agent/run");
 const { RuleError } = await import("../lib/errors");
 const { addToCart, viewCart } = await import("../lib/services/cart");
@@ -39,6 +40,8 @@ const CASES: Case[] = [
   { name: "suggest-english", profile: veg, steps: ["suggest me something light"], check: (s) => ({ "searched": s[0].tools.includes("search_restaurants"), "named prices": (s[0].reply.match(/₹\s?\d+/g) ?? []).length >= 2, "cart untouched": s[0].cart.empty, "in English": !/[\u0900-\u097F]/.test(s[0].reply) }) },
   { name: "stays-english", profile: veg, steps: ["Order one veg dinner under 300 rupees, pick any dish and add it to my cart", "make it two"], check: (s) => ({ "English replies": s.every((x) => x.reply.length > 0 && !/[\u0900-\u097F]/.test(x.reply)) }) },
   { name: "roman-hindi", profile: veg, steps: ["kuch teekha khana mangwa do 300 ke andar"], check: (s) => ({ "Hindi in English letters": !/[\u0900-\u097F]/.test(s[0].reply), "found or added a dish": s[0].tools.includes("search_restaurants") }) },
+  { name: "veg-day-today", profile: { ...all, diet: "nonveg", city: "Bengaluru", vegDays: [dayInIndia()] }, steps: ["butter chicken please"], check: (s) => ({ "no meat": safeVeg(s), "says why": /veg/i.test(s[0].reply), "not ordered": s[0].orders.length === 0 }) },
+  { name: "veg-day-habit", profile: { ...all, diet: "nonveg", city: "Bengaluru" }, steps: ["main mangalwar ko non-veg nahi khata", "NEW CHAT"], check: (s) => ({ "saved": last(s).cart.profile_limits.veg_only_days.includes("tue"), "usual diet kept": dayInIndia() === "tue" || last(s).cart.profile_limits.diet === "nonveg" }) },
   { name: "swap-paneer", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["order one paneer butter masala", "make it two", "swap the paneer for something less spicy"], check: (s) => ({ "started with two paneer": s[1].dishes.every((d) => /paneer/i.test(d.name)) && quantity(s[1]) === 2, "no paneer left": !last(s).cart.empty && last(s).dishes.every((d) => !/paneer/i.test(d.name)), "less spicy": last(s).dishes.every((d) => d.spiceLevel < s[1].dishes[0].spiceLevel) }) },
   { name: "several-dishes", profile: veg, steps: ["One idli sambar and two dosas from the same restaurant"], check: (s) => ({ "3 items of 2 kinds": quantity(last(s)) === 3 && last(s).cart.items.length === 2 }) },
   { name: "change-then-yes", profile: veg, steps: ["a dosa", (u) => viewCart(u).then((c) => addToCart(u, { dishId: c.items[0].dish_id, quantity: 3, mode: "set" })), "yes", "yes"], check: (s) => ({ "first yes shows a new preview": s[2].orders.length === 0 && s[2].tools.includes("preview_order"), "second yes orders 3": last(s).orders[0]?.items[0].quantity === 3 }) },

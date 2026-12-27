@@ -23,6 +23,16 @@ export const parseDiet = (value: string): Diet | undefined => lookup(DIET_ALIASE
 /** DIETS runs from strictest to loosest, so the stricter of two diets has the lower index. */
 export const stricterDiet = (a: Diet, b?: Diet): Diet => (b && DIETS.indexOf(b) < DIETS.indexOf(a) ? b : a);
 
+export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export const DAY_NAMES: Record<string, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+/** The day in India. The servers run on another clock, where Tuesday starts five and a half hours late. */
+export const dayInIndia = (now = new Date()) => new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "Asia/Kolkata" }).format(now).toLowerCase();
+/** Many people who eat meat avoid it on certain days. On those days the diet tightens to veg. It never loosens: a Jain diet stays Jain. */
+export function dietOn(diet: Diet, vegDays: string[], now = new Date()): { diet: Diet; vegDay?: string } {
+  const day = dayInIndia(now), today = vegDays.includes(day) ? stricterDiet(diet, "veg") : diet;
+  return today === diet ? { diet } : { diet: today, vegDay: DAY_NAMES[day] };
+}
+
 export const KNOWN_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish", "fish"] as const;
 
 const ALLERGEN_ALIASES: Record<string, string[]> = {

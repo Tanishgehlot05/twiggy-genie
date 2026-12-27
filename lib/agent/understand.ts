@@ -10,6 +10,7 @@ const HINDI: [RegExp, string][] = Object.entries({
   "अंदर": "andar", "कम": "kam", "रुपये|रुपए|रुपया": "rupaye", "हाँ|हां": "haan", "जी": "ji", "ठीक": "theek", "है|हैं": "hai", "कर": "kar", "दीजिए|दीजिये": "dijiye", "दो": "do",
   "करो": "karo", "ऑर्डर|आर्डर": "order", "नहीं|नही": "nahi", "मत": "mat", "लेकिन|पर": "lekin", "से": "se", "के": "ke", "और": "aur", "या": "or", "मंगवा": "mangwa",
   "प्याज़|प्याज": "pyaz", "लहसुन": "lehsun", "आलू": "aloo", "चावल": "chawal", "मशरूम": "mushroom", "टमाटर": "tamatar", "बैंगन": "baingan", "धनिया": "dhania", "नारियल": "nariyal", "अदरक": "adrak", "चिकन": "chicken", "मटन": "mutton", "चीज़|चीज": "cheese",
+  "सोमवार": "monday", "मंगलवार|मंगल": "tuesday", "बुधवार": "wednesday", "गुरुवार|बृहस्पतिवार": "thursday", "शुक्रवार": "friday", "शनिवार": "saturday", "रविवार|इतवार": "sunday", "नॉनवेज|नॉन-वेज|मांस|माँस": "nonveg", "को": "ko", "हर": "har",
   "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "इंग्लिश|इंग्लिस|अंग्रेज़ी|अंग्रेजी|अँग्रेज़ी": "english", "हिंदी|हिन्दी": "hindi", "में": "mein", "बात": "baat", "बोलो|बोलिए|बोलना": "bolo", "जवाब": "jawab", "बताओ|बताइए": "batao", "सजेस्ट|सजेशन|सुझाओ|सुझाव|सुझाइए|सुझाइये|सुझाएँ|सुझाएं|सुझाएँगे|सुझाएंगे|सुझा": "suggest", "दिखाओ|दिखाइए|दिखा": "dikhao", "क्या": "kya", "खाऊँ|खाऊं": "khau", "मिलेगा": "milega", "कार्ट": "cart", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
 }).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k.normalize("NFC")})(?![\\p{L}\\p{M}])`, "gu"), v]);
 
@@ -64,6 +65,20 @@ const OTHER_PERSON = /\b(friend|son|daughter|wife|husband|guest|kid|child|childr
 const JUST_NOW = /\b(today|tonight|right now|this time|for now|aaj|abhi|is baar|vrat|fasting)\b/;
 const ALWAYS = /\b(never|always|ever again|kabhi|hamesha|permanently)\b/;
 
+const DAY_WORDS: [RegExp, string][] = [
+  [/\b(mondays?|somvaa?r)\b/, "mon"], [/\b(tuesdays?|mangalvaa?r|mangalwaa?r|mangal)\b/, "tue"], [/\b(wednesdays?|budhvaa?r|budhwaa?r)\b/, "wed"], [/\b(thursdays?|guruvaa?r|guruwaa?r)\b/, "thu"],
+  [/\b(fridays?|shukravaa?r|shukrawaa?r)\b/, "fri"], [/\b(saturdays?|shanivaa?r|shaniwaa?r)\b/, "sat"], [/\b(sundays?|ravivaa?r|raviwaa?r|itwaa?r)\b/, "sun"],
+];
+/** "I don't eat non-veg on Tuesdays" is a habit, kept on the profile. "Order veg on Tuesday" is not. */
+export function vegDaysIn(text: string): string[] {
+  const t = plain(text);
+  if (t.includes("?") || OTHER_PERSON.test(t) || JUST_NOW.test(t)) return [];
+  const habit = /\b(eat|khata|khati|khate|never|always|every|har|ko|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b/.test(t);
+  const noMeat = /\b(non[\s-]?veg|meat|chicken|mutton)\b/.test(t) && /\b(no|not|don't|dont|never|avoid|nahi|mat)\b/.test(t);
+  const onlyVeg = /\b(only veg|veg only|only vegetarian|vegetarian|shakahari|pure veg)\b/.test(t.replace(/non[\s-]?veg(etarian)?/g, "")) && !/\b(not|nahi|order|get|find|give|mangwa\w*)\b/.test(t);
+  return habit && (noMeat || onlyVeg) ? DAY_WORDS.filter(([p]) => p.test(t)).map(([, d]) => d) : [];
+}
+
 export type Taste = { avoid: string[]; allow: string[]; always: boolean };
 
 /**
@@ -71,6 +86,7 @@ export type Taste = { avoid: string[]; allow: string[]; always: boolean };
  * Only known ingredients count, so "no problem" or "no biryani in Pune?" changes nothing.
  */
 export function tasteIn(text: string): Taste {
+  if (vegDaysIn(text).length) return { avoid: [], allow: [], always: false }; // "no chicken on Tuesdays" is not a dislike
   const t = plain(text);
   const pick = (s: string) => s.split(/[^a-z]+/).flatMap((w) => ingredient(w) ?? []);
   const allow = [...t.matchAll(/\b([a-z]+)\s+(?:is |are )?(?:now )?(?:(?:ab |bhi )*(?:chalega|chalegi|chal jayega)|fine|okay|ok)\b/g)].flatMap((m) => pick(m[1]));
@@ -87,18 +103,19 @@ export function tasteIn(text: string): Taste {
 }
 
 /** Lasting facts the user states about themself. These go to the profile, and only ever make it stricter. */
-export function lastingFacts(text: string): { allergens: string[]; diet?: Diet } {
+export function lastingFacts(text: string): { allergens: string[]; diet?: Diet; vegDays: string[] } {
   const t = plain(text);
-  if (OTHER_PERSON.test(t) || JUST_NOW.test(t) || t.includes("?")) return { allergens: [] };
+  if (OTHER_PERSON.test(t) || JUST_NOW.test(t) || t.includes("?")) return { allergens: [], vegDays: [] };
   const aboutMe = /\b(i|i'm|i've|my|me|mujhe|mujhko|main|mera|meri)\b/.test(t) && /\b(allerg\w*|intoleran\w*|vegan)\b/.test(t);
   const taste = tasteIn(text);
   // "Never give me egg": a known allergen that is never wanted gets the stronger protection.
   const never = taste.always ? taste.avoid.filter((a) => (KNOWN_ALLERGENS as readonly string[]).includes(a)) : [];
-  return { allergens: [...new Set([...(aboutMe ? allergensIn(text) : []), ...never])], diet: dietIn(text).lasting };
+  return { allergens: [...new Set([...(aboutMe ? allergensIn(text) : []), ...never])], diet: dietIn(text).lasting, vegDays: vegDaysIn(text) };
 }
 
 /** `lasting` is a statement about the person. `now` covers only this request, such as "a vegetarian dinner". */
 export function dietIn(text: string): { lasting?: Diet; now?: Diet } {
+  if (vegDaysIn(text).length) return {}; // "vegetarian on Tuesdays" must not make every day vegetarian
   const t = plain(text).replace(/non[\s-]?veg(etarian)?/g, "").replace(/\bnot (an? )?(vegetarian|vegan|veg|jain)\b/g, "");
   const jain = /\bjain\b/.test(t), veg = /\b(pure veg|vegetarian|vegan|veg only|only veg|shakahari)\b/.test(t);
   const said = /\b(i'?m|i am|main|we are|we're)\b[^.!?]{0,20}\b(jain|vegetarian|vegan|veg|shakahari)\b/.exec(t)?.[2];

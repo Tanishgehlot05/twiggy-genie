@@ -4,7 +4,7 @@ import { cartItems, carts, getDb, type Constraints, type Db } from "../db";
 import { cannotTell, dislikedIn } from "../dislikes";
 import { RuleError } from "../errors";
 import { travelMinutes } from "../geo";
-import { checkDish, HIGH_VALUE_LIMIT, MAX_QUANTITY, unverifiable, type Diet } from "../policy";
+import { checkDish, dietOn, HIGH_VALUE_LIMIT, MAX_QUANTITY, unverifiable, type Diet } from "../policy";
 import { effectiveLimits, findDish, findRestaurant, search, type Dish, type Limits, type Restaurant } from "./catalogue";
 import type { User } from "./users";
 
@@ -35,9 +35,11 @@ export function cartView(cart: Cart, user: User) {
     items: cart.lines.map(({ dish, quantity }) => ({ dish_id: dish.id, name: dish.name, quantity, price: dish.price, line_total: dish.price * quantity, spice_level: dish.spiceLevel })),
     total: cart.total, currency: "INR", prep_minutes: prep, travel_minutes: travel, eta_minutes: cart.lines.length ? prep + travel : 0,
     delivery_address: user.address,
-    profile_limits: { diet: user.diet, allergens: user.allergens, dislikes: user.dislikes, budget: user.budget },
+    profile_limits: { diet: dietOn(user.diet, user.vegDays).diet, veg_only_days: user.vegDays, allergens: user.allergens, dislikes: user.dislikes, budget: user.budget },
   };
 }
+/** Without this, a user who eats meat would not know why chicken is refused today. */
+const vegDayNote = (user: User) => { const { vegDay } = dietOn(user.diet, user.vegDays); return vegDay ? `. Today is ${vegDay}, a veg-only day on this profile` : ""; };
 export const viewCart = async (user: User) => cartView(await readCart(await getDb(), user.id), user);
 
 async function alternatives(user: User, dish: Dish, limits: Limits) {
@@ -56,7 +58,7 @@ export async function addToCart(user: User, input: AddInput) {
   if (!removing) {
     const violation = checkDish(dish, diet, avoid);
     if (violation) {
-      throw new RuleError(violation.code, `${violation.reason}. It was not added.`, { safe_alternatives: await alternatives(user, dish, input) });
+      throw new RuleError(violation.code, `${violation.reason}${violation.code === "DIET_BLOCKED" ? vegDayNote(user) : ""}. It was not added.`, { safe_alternatives: await alternatives(user, dish, input) });
     }
     if (!restaurant.isOpen) throw new RuleError("RESTAURANT_CLOSED", `${restaurant.name} is closed and cannot take orders.`);
     if (restaurant.city !== user.city) {
@@ -107,8 +109,8 @@ export function inspectCart(cart: Cart, user: User, extra: Constraints): Check[]
     allergenBad.length ? { check: "allergens", status: "fail", detail: allergenBad.map((v) => v.reason).join("; ") }
       : unknown.length ? { check: "allergens", status: "warn", detail: `Restaurants do not declare ${unknown.join(", ")}. Please confirm with the restaurant.` }
       : { check: "allergens", status: "pass", detail: avoid.length ? `${n} of ${n} dishes checked: no ${avoid.join(", ").replaceAll("_", " ")}` : "No allergens on the profile" },
-    dietBad.length ? { check: "diet", status: "fail", detail: dietBad.map((v) => v.reason).join("; ") }
-      : { check: "diet", status: "pass", detail: `${n} of ${n} dishes fit a ${diet} diet` },
+    dietBad.length ? { check: "diet", status: "fail", detail: dietBad.map((v) => v.reason).join("; ") + vegDayNote(user) }
+      : { check: "diet", status: "pass", detail: `${n} of ${n} dishes fit a ${diet} diet${vegDayNote(user)}` },
     cart.restaurant!.isOpen ? { check: "restaurant", status: "pass", detail: `${cart.restaurant!.name} is open` }
       : { check: "restaurant", status: "fail", detail: `${cart.restaurant!.name} is closed` },
     cart.restaurant!.city === user.city ? { check: "delivery area", status: "pass", detail: `Delivers in ${user.city}` }

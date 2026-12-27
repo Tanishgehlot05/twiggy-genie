@@ -19,6 +19,7 @@ export const profiles = pgTable("profiles", {
   diet: text("diet").notNull(),
   allergens: jsonb("allergens").$type<string[]>().notNull().default([]),
   dislikes: jsonb("dislikes").$type<string[]>().notNull().default([]), // "never" foods. Taste, not safety.
+  vegDays: jsonb("veg_days").$type<string[]>().notNull().default([]), // "tue": no meat or egg on Tuesdays, in Indian time
   budget: integer("budget").notNull().default(500),
 });
 

@@ -23,11 +23,11 @@ describe("reading preferences", () => {
   });
   test("taking it back", () => { for (const t of ["onion is fine now", "अब प्याज़ चलेगा", "pyaz chalega"]) expect(tasteIn(t).allow, t).toEqual(["onion"]); });
   test("only lasting facts about the user reach the profile", () => {
-    expect(lastingFacts("I am allergic to peanuts")).toEqual({ allergens: ["peanut"], diet: undefined });
+    expect(lastingFacts("I am allergic to peanuts")).toEqual({ allergens: ["peanut"], diet: undefined, vegDays: [] });
     expect(lastingFacts("मुझे मूंगफली से एलर्जी है").allergens).toEqual(["peanut"]);
     expect(lastingFacts("मैं शाकाहारी हूँ").diet).toBe("veg");
     expect(lastingFacts("never give me egg").allergens).toEqual(["egg"]);
-    for (const t of ["my friend is allergic to dairy", "मेरे दोस्त को दूध से एलर्जी है", "I am vegetarian today", "no peanuts please", "am I allergic to peanuts?", "I'm not allergic to peanuts"]) expect(lastingFacts(t), t).toEqual({ allergens: [] , ...(lastingFacts(t).diet === undefined && "diet" in lastingFacts(t) ? { diet: undefined } : {}) });
+    for (const t of ["my friend is allergic to dairy", "मेरे दोस्त को दूध से एलर्जी है", "I am vegetarian today", "no peanuts please", "am I allergic to peanuts?", "I'm not allergic to peanuts"]) expect(lastingFacts(t), t).toEqual({ allergens: [], vegDays: [], ...(lastingFacts(t).diet === undefined && "diet" in lastingFacts(t) ? { diet: undefined } : {}) });
   });
 });
 

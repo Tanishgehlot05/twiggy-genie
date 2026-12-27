@@ -6,7 +6,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { agentRuns, chats, getDb, type Constraints, type Pending } from "../db";
 import { normaliseDislikes } from "../dislikes";
 import { RuleError } from "../errors";
-import { stricterDiet, type Diet } from "../policy";
+import { DAY_NAMES, stricterDiet, type Diet } from "../policy";
 import { listOrders } from "../services/orders";
 import { issueToken, revokeToken, updateProfile, type User } from "../services/users";
 import { compactResult, slimSchema } from "./compact";
@@ -71,9 +71,11 @@ export async function runTurn(input: {
   const next = {
     allergens: [...new Set([...user.allergens, ...firm.allergens])], diet: stricterDiet(user.diet, firm.diet),
     dislikes: normaliseDislikes([...user.dislikes, ...never]).filter((d) => !taste.allow.includes(d)),
+    vegDays: [...new Set([...user.vegDays, ...firm.vegDays])],
   };
   const saved = [
     ...(next.diet !== user.diet ? [`diet ${next.diet}`] : []), ...next.allergens.filter((a) => !user.allergens.includes(a)).map((a) => `never ${a.replace("_", " ")}`),
+    ...firm.vegDays.filter((d) => !user.vegDays.includes(d)).map((d) => `only veg on ${DAY_NAMES[d]}s`),
     ...next.dislikes.filter((d) => !user.dislikes.includes(d)).map((d) => `never ${d.replace("_", " ")}`), ...user.dislikes.filter((d) => !next.dislikes.includes(d)).map((d) => `${d.replace("_", " ")} is fine again`),
   ];
   if (saved.length) {

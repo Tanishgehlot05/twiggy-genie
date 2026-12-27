@@ -33,7 +33,7 @@ const cart = {
   empty: z.boolean(), restaurant: z.object({ id: z.string(), name: z.string() }).nullable(),
   items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number(), line_total: z.number(), spice_level: z.number() })),
   total: z.number(), currency: z.string(), prep_minutes: z.number(), travel_minutes: z.number(), eta_minutes: z.number(), delivery_address: z.string(),
-  profile_limits: z.object({ diet: z.string(), allergens: z.array(z.string()), dislikes: z.array(z.string()), budget: z.number() }),
+  profile_limits: z.object({ diet: z.string().describe("The diet that applies today"), veg_only_days: z.array(z.string()).describe("Days on which only veg food can be ordered, whatever the usual diet"), allergens: z.array(z.string()), dislikes: z.array(z.string()), budget: z.number() }),
 };
 const status = z.enum([...STATUSES, "CANCELLED"]);
 const order = {
