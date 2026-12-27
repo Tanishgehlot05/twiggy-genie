@@ -50,6 +50,9 @@ export function Genie({ user: initial }: { user: User }) {
   const [notice, setNotice] = useState("");
   const [taste, setTaste] = useState<string[]>([]);
   const [speak, setSpeak] = useState(false);
+  const [voicing, setVoicing] = useState(false);
+  const speakNow = useRef(false); // the latest value, for replies that were already on the way
+  const player = useRef<HTMLAudioElement | null>(null);
   const [listening, setListening] = useState(false);
   const [writing, setWriting] = useState(false);
   const [canListen, setCanListen] = useState(false);
@@ -63,6 +66,7 @@ export function Genie({ user: initial }: { user: User }) {
 
   useEffect(() => {
     setCanListen("webkitSpeechRecognition" in window || "SpeechRecognition" in window || (!!navigator.mediaDevices && "MediaRecorder" in window));
+    window.speechSynthesis?.getVoices(); // browsers load the list on the first call
     api("/api/cart").then(setCart).catch(() => {});
     api("/api/orders").then(({ orders }) => { if (orders[0] && !["DELIVERED", "CANCELLED"].includes(orders[0].status)) setOrder(orders[0]); }).catch(() => {});
   }, []);
@@ -89,7 +93,7 @@ export function Genie({ user: initial }: { user: User }) {
 
   async function send(message: string) {
     if (!message.trim() || busy || listening || writing) return;
-    setText(""); setBusy(true); setNotice("");
+    setText(""); setBusy(true); setNotice(""); hush();
     add({ from: "you", text: message });
     const id = add({ from: "genie", text: "", steps: [] });
     let spoken = "";
@@ -120,15 +124,42 @@ export function Genie({ user: initial }: { user: User }) {
           if (e.type === "done") chatId.current = e.chatId;
         }
       }
-      if (speak && spoken) {
-        const u = new SpeechSynthesisUtterance(spoken);
-        u.lang = /[\u0900-\u097F]/.test(spoken) ? "hi-IN" : "en-IN";
-        speechSynthesis.cancel(); speechSynthesis.speak(u);
-      }
+      if (speakNow.current && spoken) void readAloud(spoken);
     } catch (e) {
       patch(id, (x) => ({ ...x, text: (e as Error).message, error: true }));
     }
     setBusy(false);
+  }
+
+  function hush() { window.speechSynthesis?.cancel(); player.current?.pause(); }
+
+  /** Uses the browser's own voice if it has one for this language. Otherwise the server makes the audio. */
+  async function readAloud(words: string) {
+    hush();
+    const lang = langOf(words) ?? "en";
+    const voice = window.speechSynthesis?.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+    if (voice) {
+      const u = new SpeechSynthesisUtterance(words);
+      u.voice = voice; u.lang = voice.lang;
+      return speechSynthesis.speak(u);
+    }
+    setVoicing(true);
+    try {
+      const res = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: words.slice(0, 1000) }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message ?? "I cannot read aloud right now.");
+      const url = URL.createObjectURL(await res.blob());
+      if (speakNow.current) {
+        const audio = (player.current ??= new Audio());
+        audio.src = url; audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play();
+      }
+    } catch (e) { setNotice((e as Error).name === "NotAllowedError" ? "Your browser blocked the sound. Allow sound for this site." : (e as Error).message); }
+    setVoicing(false);
+  }
+  function setReading(on: boolean) {
+    setSpeak(on); speakNow.current = on;
+    const latest = log.findLast((e) => e.from === "genie" && e.text && !e.error);
+    if (!on) hush(); else if (latest && !busy) void readAloud(latest.text);
   }
 
   /** Spoken words only ever fill the message box. The user reads them, changes them and presses Send. */
@@ -140,6 +171,7 @@ export function Genie({ user: initial }: { user: User }) {
   /** The browser's own recognition is used where it works. Brave has the API but no service behind it, and Firefox has neither. */
   function listen() {
     if (stopListening.current) return stopListening.current();
+    hush(); // or the microphone hears Genie
     const before = text.trim() ? `${text.trim()} ` : "";
     const Recognition = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!Recognition || "brave" in navigator || mustRecord.current) return void record(before);
@@ -258,7 +290,7 @@ export function Genie({ user: initial }: { user: User }) {
           {canListen && <button type="button" onClick={listen} disabled={busy || writing}>{writing ? "Writing" : listening ? "Stop" : "Speak"}</button>}
           <button className="primary" disabled={busy || listening || writing || !text.trim()}>Send</button>
         </form>
-        {canListen && <label className="voice"><input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />Read replies aloud</label>}
+        <label className="voice"><input type="checkbox" checked={speak} onChange={(e) => setReading(e.target.checked)} />Read replies aloud{voicing && <span className="hint">Preparing the voice</span>}</label>
       </main>
       <aside>
         <h2>Your cart</h2>

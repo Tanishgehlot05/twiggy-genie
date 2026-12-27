@@ -14,7 +14,7 @@ import { models, withFallback, type NamedModel } from "./model";
 import { makeGuard, PRIVATE_REPLY } from "./guard";
 import { inHindi, phrases, YES_PROMPTS } from "./phrases";
 import { buildPrompt, RULES, type ShownDish } from "./prompt";
-import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, swappedOut, tasteIn } from "./understand";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, swappedOut, tasteIn, wantsIdeas } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
@@ -198,13 +198,17 @@ export async function runTurn(input: {
     const isOut = (name: string) => !!swapped && name.toLowerCase().includes(swapped);
     const lastShown = (history.findLast((m) => m.shown?.length)?.shown ?? []).filter((d) => !isOut(d.name));
 
+    const ideas = wantsIdeas(text);
+    // A diet or a request for ideas is enough to search on, so the model is not free to answer with a question instead.
+    const mustSearch = ideas || (!!said.now && !said.lasting);
     let failure: unknown;
     const guard = makeGuard(RULES);
     const used = new Set<string>();
     const result = streamText({
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
-      tools, stopWhen: isStepCount(MAX_STEPS), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
+      tools, stopWhen: isStepCount(MAX_STEPS),
+      prepareStep: ({ stepNumber }) => (mustSearch && stepNumber === 0 ? { toolChoice: { type: "tool" as const, toolName: "search_restaurants" } } : undefined), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {

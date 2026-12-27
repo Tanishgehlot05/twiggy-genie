@@ -2,7 +2,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { runTurn, type AgentEvent } from "@/lib/agent/run";
-import { allergensIn, dietIn, isClearNo, isClearYes, limitIn, swappedOut } from "@/lib/agent/understand";
+import { allergensIn, dietIn, isClearNo, isClearYes, limitIn, swappedOut, wantsIdeas } from "@/lib/agent/understand";
 import { addToCart } from "@/lib/services/cart";
 import { search } from "@/lib/services/catalogue";
 import { listOrders } from "@/lib/services/orders";
@@ -33,6 +33,11 @@ test("the food being swapped out is read by code", () => {
   for (const t of ["swap the paneer for something less spicy", "replace paneer butter masala with something else", "something lighter instead of the paneer", "paneer ki jagah kuch aur", "पनीर की जगह कुछ कम तीखा दे दो"]) expect(swappedOut(t, cart), t).toBe("paneer");
   expect(swappedOut("change the masala dosa to something milder", cart)).toBe("dosa");
   for (const t of ["swap the paneer for paneer tikka", "swap the paneer for another paneer dish", "change the dosa to 2", "change my address to something else", "swap the chicken for something else", "make it two"]) expect(swappedOut(t, cart), t).toBeUndefined();
+});
+
+test("a request for ideas is read by code", () => {
+  for (const t of ["suggest some jain food", "कि मेरे लिए कोई जैन फूड सजेस्ट करो", "मुझे कुछ मीठा खाना है, आप क्या सुझाएँगे?", "what do you suggest?", "recommend me a dessert", "kuch accha dikhao"]) expect(wantsIdeas(t), t).toBe(true);
+  for (const t of ["something nice", "order from Spice House 7, whatever they recommend", "mera cart dikhao", "a light jain lunch", "yes"]) expect(wantsIdeas(t), t).toBe(false);
 });
 
 // ------------------------------------------------ the loop, with a scripted model
@@ -142,4 +147,16 @@ test("swapping the paneer hides every paneer dish for that turn only", async () 
   expect(names.filter((n: string) => /paneer/i.test(n))).toEqual([]);
   const later = await c.say("show me paneer again", ["search_restaurants", { query: "paneer" }], "Here.");
   expect(later.steps[0].args.avoid_ingredients).toBeUndefined();
+});
+
+test("a request that already says enough must begin with a search", async () => {
+  const user = (await userFromToken(await newToken({ diet: "veg", city: "Bengaluru" }), "mcp"))!;
+  const choice = async (text: string) => {
+    const [{ name, model }] = scripted("Hello.");
+    await runTurn({ user, text, mcpUrl: mcp.url, emit: () => {}, models: [{ name, model }] });
+    return (model as MockLanguageModelV4).doStreamCalls[0].toolChoice;
+  };
+  expect(await choice("जैन फूड सजेस्ट करो")).toEqual({ type: "tool", toolName: "search_restaurants" });
+  expect(await choice("some jain food")).toEqual({ type: "tool", toolName: "search_restaurants" });
+  for (const t of ["something nice", "I am Jain", "no onions"]) expect(await choice(t), t).toEqual({ type: "auto" });
 });

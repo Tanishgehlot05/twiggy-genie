@@ -46,3 +46,30 @@ export async function transcribe(audio: Buffer, extension: string, { live = fals
   }
   return { text: (await ask(audio, extension, models, "hi")).text, hindi: true };
 }
+
+/** Some voice models send bare samples, which a browser cannot play without this header. */
+export function toWav(data: Buffer, mimeType: string): Buffer {
+  if (data.subarray(0, 4).toString("latin1") === "RIFF") return data;
+  const rate = Number(/rate=(\d+)/.exec(mimeType)?.[1] ?? 24_000);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write("data", 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
+
+/** English and Hindi speech from Gemini. Each model has its own free limit, so the next one takes over. */
+export async function speak(text: string): Promise<Buffer> {
+  const models = (process.env.VOICE_MODELS ?? "gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview").split(",").map((m) => m.trim()).filter(Boolean);
+  for (const model of process.env.GEMINI_API_KEY ? models : []) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" }, signal: AbortSignal.timeout(18_000),
+      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } }),
+    }).catch(() => null);
+    const audio = res?.ok ? (await res.json().catch(() => null))?.candidates?.[0]?.content?.parts?.[0]?.inlineData : null;
+    if (audio?.data) return toWav(Buffer.from(audio.data, "base64"), audio.mimeType ?? "");
+    console.error(`voice model ${model} failed: ${res?.status ?? "no answer"}`);
+  }
+  throw new RuleError("VOICE_BUSY", "I cannot read aloud right now. The free voice limit may be used up for today.", {}, 503);
+}

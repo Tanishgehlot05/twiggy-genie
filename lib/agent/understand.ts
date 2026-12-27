@@ -10,7 +10,7 @@ const HINDI: [RegExp, string][] = Object.entries({
   "अंदर": "andar", "कम": "kam", "रुपये|रुपए|रुपया": "rupaye", "हाँ|हां": "haan", "जी": "ji", "ठीक": "theek", "है|हैं": "hai", "कर": "kar", "दीजिए|दीजिये": "dijiye", "दो": "do",
   "करो": "karo", "ऑर्डर|आर्डर": "order", "नहीं|नही": "nahi", "मत": "mat", "लेकिन|पर": "lekin", "से": "se", "के": "ke", "और": "aur", "या": "or", "मंगवा": "mangwa",
   "प्याज़|प्याज": "pyaz", "लहसुन": "lehsun", "आलू": "aloo", "चावल": "chawal", "मशरूम": "mushroom", "टमाटर": "tamatar", "बैंगन": "baingan", "धनिया": "dhania", "नारियल": "nariyal", "अदरक": "adrak", "चिकन": "chicken", "मटन": "mutton", "चीज़|चीज": "cheese",
-  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
+  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "सजेस्ट|सजेशन|सुझाओ|सुझाव|सुझाइए|सुझाइये|सुझाएँ|सुझाएं|सुझाएँगे|सुझाएंगे|सुझा": "suggest", "दिखाओ|दिखाइए|दिखा": "dikhao", "क्या": "kya", "खाऊँ|खाऊं": "khau", "मिलेगा": "milega", "कार्ट": "cart", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
 }).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k.normalize("NFC")})(?![\\p{L}\\p{M}])`, "gu"), v]);
 
 function plain(text: string): string {
@@ -105,6 +105,12 @@ export function dietIn(text: string): { lasting?: Diet; now?: Diet } {
   const lasting = said ? (said === "jain" ? "jain" : "veg") : undefined;
   const now = jain ? "jain" : veg ? "veg" : undefined;
   return { lasting, now: lasting && now ? stricterDiet(lasting, now) : (now ?? lasting) };
+}
+
+/** "Suggest some Jain food" wants a few real dishes to choose from, not a filled cart and not a question back. */
+export function wantsIdeas(text: string): boolean {
+  const t = plain(text);
+  return /\b(suggest|suggestions?|recommendations?|recommend (?:me|some|a|any)|sujhao|sujhav|dikhao|kya (?:khau|khaun|khaye|milega))\b/.test(t) && !/\b(cart|order)\b/.test(t);
 }
 
 const OPEN_ENDED = /\b(something|anything|else|another|other|different|less|more|milder|lighter|cheaper|kuch|koi|dusra|doosra)\b/;
