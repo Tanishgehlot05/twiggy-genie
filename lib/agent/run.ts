@@ -15,7 +15,7 @@ import { makeGuard, PRIVATE_REPLY, PRIVATE_REPLY_HI } from "./guard";
 import { makePersona } from "./persona";
 import { inHindi, phrases, YES_PROMPTS } from "./phrases";
 import { buildPrompt, RULES, type ShownDish } from "./prompt";
-import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, languageAsked, lastingFacts, limitIn, swappedOut, tasteIn, wantsIdeas } from "./understand";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, languageAsked, lastingFacts, limitIn, swappedOut, tasteIn, wantsFood, wantsIdeas } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
@@ -214,8 +214,8 @@ export async function runTurn(input: {
     const lastShown = (history.findLast((m) => m.shown?.length)?.shown ?? []).filter((d) => !isOut(d.name));
 
     const ideas = wantsIdeas(text);
-    // A diet or a request for ideas is enough to search on, so the model is not free to answer with a question instead.
-    const mustSearch = !searched && (ideas || (!!said.now && !said.lasting));
+    // A diet, a price limit, a taste or a request for ideas is enough to search on, so the model is not free to answer with a question instead.
+    const mustSearch = !searched && (ideas || wantsFood(text) || (!!said.now && !said.lasting));
     let held = ""; // text before the search, which is dropped if the search never comes
     let failure: unknown;
     const guard = makeGuard(RULES), persona = makePersona();
@@ -224,7 +224,7 @@ export async function runTurn(input: {
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
       tools, stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) => (mustSearch && stepNumber === 0 ? { toolChoice: { type: "tool" as const, toolName: "search_restaurants" } } : undefined), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (searched ? `\n\nThe app has already searched for this request. Use these results and do not ask what they want to eat: ${JSON.stringify(compactResult(searched))}` : "") + (hindi ? "\n\nThis chat is in Hindi. Write this whole reply in Hindi, in Devanagari letters, even if the message is in English." : language === "en" ? "\n\nThe user asked for English. Write this whole reply in English, even if the message is in Hindi." : ""),
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (searched ? `\n\nThe app has already searched for this request. Use these results and do not ask what they want to eat: ${JSON.stringify(compactResult(searched))}` : "") + (hindi ? "\n\nThis chat is in Hindi. Write this whole reply in Hindi, in Devanagari letters, even if the message is in English. Say \"सकती हूँ\", \"करूँगी\" about yourself, and \"आप ... चाहेंगे\" to the user." : language === "en" ? "\n\nThe user asked for English. Write this whole reply in English, even if the message is in Hindi." : "\n\nThe latest message is in English letters. If it is English, write this whole reply in English. Only if it is Hindi in English letters, reply the same way, with \"sakti hoon\" for yourself. Never use Devanagari letters in this reply."),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {

@@ -113,6 +113,14 @@ export function wantsIdeas(text: string): boolean {
   return /\b(suggest|suggestions?|recommendations?|recommend (?:me|some|a|any)|sujhao|sujhav|dikhao|kya (?:khau|khaun|khaye|milega))\b/.test(t) && !/\b(cart|order)\b/.test(t);
 }
 
+/** "Kuch teekha mangwa do 300 ke andar" has enough to search on: a price limit, or a taste together with a request. */
+export function wantsFood(text: string): boolean {
+  const t = plain(text);
+  if (/\?|\b(not|no|don't|less|nahi|mat|kam teekha)\b/.test(t)) return false;
+  const taste = /\b(spicy|teekha|tikha|teekhi|meetha|mitha|sweet|dessert)\b|तीखा|तीखी|मसालेदार|मीठा/.test(t);
+  return limitIn(text) !== undefined || (taste && /\b(order|get|find|give|want|bring|manga\w*|mangwa\w*|chahiye|de do|dedo|khana hai|khata hai)\b/.test(t));
+}
+
 /** "Talk to me in English", "हिंदी में बात करो". Genie keeps to it until the user asks for something else. */
 export function languageAsked(text: string): "hi" | "en" | undefined {
   const t = plain(text).replace(/[.!?।]+\s*$/, "").trim();

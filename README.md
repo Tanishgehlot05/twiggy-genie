@@ -114,6 +114,8 @@ The other three failures were refusing 10 biryanis because of the usual budget, 
 
 **The 40 intents do not cover everything.** Checking the brief's own example, "swap the paneer for something less spicy", on the live site showed Genie swapping paneer for a milder paneer dish. Code now reads what is being swapped out and hides it from that turn's searches (`swappedOut` in `lib/agent/understand.ts`). It has a unit test, and a case in `npm run eval:hard`.
 
+**The checks did not look at the language of a reply.** After the Hindi work, English messages on the live site got Hindi answers, because the prompt held Hindi example phrases for every chat. Those examples now appear only in Hindi chats. A Hinglish request also got a question instead of a search, so code now requires a search when a message has a price limit or a taste (`wantsFood`). New cases in `npm run eval:hard` cover both. The 40-request run above was made before these changes.
+
 ## Known limits
 
 - With an outside assistant, a confirmation id proves that a preview happened. It cannot prove that a person said yes.
