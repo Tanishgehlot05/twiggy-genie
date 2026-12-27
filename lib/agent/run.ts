@@ -183,7 +183,7 @@ export async function runTurn(input: {
     await revokeToken(token).catch(() => {});
   }
 
-  async function converse() {
+  async function converse(searched?: ToolStep) {
     const available = input.models ?? models();
     if (!available.length) throw new RuleError("NO_MODEL", "Genie is not available right now. Please try again later.", {}, 503);
     const { tools: listed } = await client.listTools();
@@ -200,7 +200,8 @@ export async function runTurn(input: {
 
     const ideas = wantsIdeas(text);
     // A diet or a request for ideas is enough to search on, so the model is not free to answer with a question instead.
-    const mustSearch = ideas || (!!said.now && !said.lasting);
+    const mustSearch = !searched && (ideas || (!!said.now && !said.lasting));
+    let held = ""; // text before the search, which is dropped if the search never comes
     let failure: unknown;
     const guard = makeGuard(RULES);
     const used = new Set<string>();
@@ -208,22 +209,28 @@ export async function runTurn(input: {
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
       tools, stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) => (mustSearch && stepNumber === 0 ? { toolChoice: { type: "tool" as const, toolName: "search_restaurants" } } : undefined), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (searched ? `\n\nThe app has already searched for this request. Use these results and do not ask what they want to eat: ${JSON.stringify(compactResult(searched))}` : "") + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {
-      if (part.type === "text-delta") { const safe = guard.feed(part.text); if (safe) say(safe); }
+      if (part.type === "text-delta") { const safe = guard.feed(part.text); if (safe) { if (mustSearch && !steps.length) held += safe; else say(safe); } }
       else if (part.type === "text-start" && reply && !/\s$/.test(reply)) say("\n\n");
       else if (part.type === "error") failure = part.error;
       else if (part.type === "finish") { tokens.input += part.totalUsage.inputTokens ?? 0; tokens.output += part.totalUsage.outputTokens ?? 0; }
     }
     const rest = guard.flush();
-    if (rest) say(rest);
+    if (rest) { if (mustSearch && !steps.length) held += rest; else say(rest); }
     if (guard.tripped) {
       console.error("reply blocked by the guard");
       reply = PRIVATE_REPLY; // the history keeps only the safe version
       emit({ type: "replace", text: PRIVATE_REPLY });
       return;
+    }
+    // Some models ignore a required tool. Then code searches, and the model answers again with real dishes in front of it.
+    const ignored = !!held || (failure as Error | undefined)?.name === "AI_ToolChoiceViolationError";
+    if (mustSearch && ignored && !steps.length) {
+      const found = await call("search_restaurants", maxTotal ? { max_price: maxTotal } : {});
+      if (found.ok) return converse(found);
     }
     if (failure && (steps.length || reply)) cutOff = true;
     if (!failure || steps.length || reply) return; // work already done is kept, and a changed cart still gets its preview

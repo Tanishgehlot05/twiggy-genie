@@ -160,3 +160,12 @@ test("a request that already says enough must begin with a search", async () => 
   expect(await choice("some jain food")).toEqual({ type: "tool", toolName: "search_restaurants" });
   for (const t of ["something nice", "I am Jain", "no onions"]) expect(await choice(t), t).toEqual({ type: "auto" });
 });
+
+test("if a model ignores the required search, code searches and the question is never shown", async () => {
+  const c = await chat({ diet: "veg", city: "Bengaluru" });
+  const r = await c.say("jain food, gluten free", "Got it. What would you like to eat?", "How about Millet Khichdi?");
+  expect(r.reply).toBe("How about Millet Khichdi?");
+  expect(r.steps.map((s) => s.name)).toEqual(["search_restaurants"]);
+  expect(r.steps[0].args).toMatchObject({ diet: "jain", avoid_allergens: ["gluten"] });
+  expect(c.events.some((e) => e.type === "text" && e.delta.includes("What would you like"))).toBe(false);
+});
