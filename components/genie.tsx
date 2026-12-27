@@ -24,6 +24,8 @@ const BLOCKED = "The microphone is blocked. Allow it for this site in your brows
 const NO_MIC = "No microphone was found. Connect one, or type instead.";
 const NOT_HEARD = "I did not hear anything. Check the microphone, then try again.";
 const MAX_LOOKS = 6; // live reads of one recording, because the free speech limit is small
+/** Tells the browser and screen readers which script this is, so Hindi gets a matching size. */
+const langOf = (s: string) => (/[\u0900-\u097F]/.test(s) ? "hi" : undefined);
 const isCart = (s: string) => ["add_to_cart", "view_cart", "preview_order"].includes(s);
 
 function outcome({ name, ok, result }: Step) {
@@ -242,7 +244,7 @@ export function Genie({ user: initial }: { user: User }) {
                   </li>))}</ol>
               )}
               {e.preview && <Receipt preview={e.preview} />}
-              {e.text ? <p>{e.text}</p> : e.from === "genie" && busy && <p className="thinking">Working on it</p>}
+              {e.text ? <p lang={langOf(e.text)}>{e.text}</p> : e.from === "genie" && busy && <p className="thinking">Working on it</p>}
             </article>
           ))}
           <div ref={end} />
@@ -251,7 +253,7 @@ export function Genie({ user: initial }: { user: User }) {
         {waiting && <div className="quick"><button className="primary" onClick={() => send("yes")}>Yes, order it</button><button onClick={() => send("no")}>Not yet</button></div>}
         {taste.length > 0 && <p className="hint">In this chat only: no {taste.join(", ").replaceAll("_", " ")}</p>}
         <form className="ask" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-          <textarea ref={box} rows={1} aria-label="Message" value={text} readOnly={listening || writing} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Speak now" : "Ask in English or Hinglish"} maxLength={1000}
+          <textarea ref={box} rows={1} className={listening || writing ? "live" : ""} lang={langOf(text)} aria-label="Message" value={text} readOnly={listening || writing} onChange={(e) => setText(e.target.value)} placeholder={listening ? "Speak now" : "Ask in English or Hinglish"} maxLength={1000}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }} />
           {canListen && <button type="button" onClick={listen} disabled={busy || writing}>{writing ? "Writing" : listening ? "Stop" : "Speak"}</button>}
           <button className="primary" disabled={busy || listening || writing || !text.trim()}>Send</button>
