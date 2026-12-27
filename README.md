@@ -82,6 +82,8 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 | G2 Preference memory | Done: likes from past orders, "never" foods saved to the profile, and "not today" foods kept for one chat |
 | G3 Live tracking in chat (SSE) | Done |
 | Bonus: Hinglish, voice in and out | Done. Chrome uses its own speech recognition. In Brave, Firefox and others, the page records up to 20 seconds and Groq Whisper turns it into text. Words appear while you speak, and nothing is sent until you press Send. Replies are read by the browser's own voice, or by a Gemini voice where the browser has no suitable one, which is common on Linux. Genie is a woman in both words and voice, and keeps to Hindi once you use it, until you ask for English. Recordings are not stored by this app. |
+| Extra: veg-only days | Done. A user who eats meat can choose days without it, such as Tuesday, on the profile or by saying "main mangalwar ko non-veg nahi khata". The server enforces it for every assistant, by the date in India. |
+| Extra: limits for each assistant | Done, on `/connect`. A token can have full access, a limit per order and per day, or fill the cart only. Any assistant can be turned off at once. Test tokens have full access. |
 | Bonus: group orders, time of day or weather suggestions | Not built |
 
 ## Evals
@@ -114,11 +116,12 @@ The other three failures were refusing 10 biryanis because of the usual budget, 
 
 **The 40 intents do not cover everything.** Checking the brief's own example, "swap the paneer for something less spicy", on the live site showed Genie swapping paneer for a milder paneer dish. Code now reads what is being swapped out and hides it from that turn's searches (`swappedOut` in `lib/agent/understand.ts`). It has a unit test, and a case in `npm run eval:hard`.
 
-**The checks did not look at the language of a reply.** After the Hindi work, English messages on the live site got Hindi answers, because the prompt held Hindi example phrases for every chat. Those examples now appear only in Hindi chats. A Hinglish request also got a question instead of a search, so code now requires a search when a message has a price limit or a taste (`wantsFood`). New cases in `npm run eval:hard` cover both. The 40-request run above was made before these changes.
+**The checks did not look at the language of a reply.** After the Hindi work, English messages on the live site got Hindi answers, because the prompt held Hindi example phrases for every chat. Those examples now appear only in Hindi chats. A Hinglish request also got a question instead of a search, so code now requires a search when a message has a price limit or a taste (`wantsFood`). New cases in `npm run eval:hard` cover both. The 40-request run above was made before these changes, and before veg-only days and assistant limits.
 
 ## Known limits
 
-- With an outside assistant, a confirmation id proves that a preview happened. It cannot prove that a person said yes.
+- With an outside assistant, a confirmation id proves that a preview happened. It cannot prove that a person said yes. A spending limit on `/connect` caps what a wrong yes can cost.
+- A limit belongs to one token, so two connected assistants can together spend more than either limit.
 - `open_hours` is shown but does not block orders. The dataset README names `is_open` as the rule.
 - Addresses are not geocoded. Delivery time is measured from the city centre.
 - On the free tier, each of the two Whisper models takes 100 requests a day. The smaller one shows live words, up to 6 requests per recording, so those stop first and the text then appears at the end. When both run out, Genie asks the user to type. Chrome does not use them.
@@ -137,4 +140,5 @@ Nearly all of the code, tests and docs were written by an AI tool, directed by t
 | 26 Dec 2026 | Claude Code | Edge case and security tests, asked for by the author, and the fixes they led to | `npm test`, `npm run eval:hard`, `npm run eval:attack` |
 | 26 Dec 2026 | Claude Code | Chat preferences and saved preferences. The author set the rule: "not today" ends with the chat, "never" goes to the profile. | Tests, and a check in the browser |
 | 26 Dec 2026 | Claude Code | Deployment, and a second comparison with the brief, which found the swap bug | Checks against the live site |
+| 27 Dec 2026 | Claude Code | Veg-only days and assistant limits. The author chose both from a list of ideas. | Tests, and calls to the live MCP server |
 | In the app | Gemini, then Groq models | Genie's replies and choice of tools | Rules in code, below MCP |

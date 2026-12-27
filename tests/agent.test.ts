@@ -2,7 +2,7 @@ import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { runTurn, type AgentEvent } from "@/lib/agent/run";
-import { allergensIn, dietIn, isClearNo, isClearYes, limitIn, swappedOut, wantsFood, wantsIdeas } from "@/lib/agent/understand";
+import { allergensIn, dietIn, isClearNo, isClearYes, limitIn, swappedOut, isRomanHindi, wantsFood, wantsIdeas } from "@/lib/agent/understand";
 import { addToCart } from "@/lib/services/cart";
 import { search } from "@/lib/services/catalogue";
 import { listOrders } from "@/lib/services/orders";
@@ -38,6 +38,11 @@ test("the food being swapped out is read by code", () => {
 test("a request for ideas is read by code", () => {
   for (const t of ["suggest some jain food", "कि मेरे लिए कोई जैन फूड सजेस्ट करो", "मुझे कुछ मीठा खाना है, आप क्या सुझाएँगे?", "what do you suggest?", "recommend me a dessert", "kuch accha dikhao"]) expect(wantsIdeas(t), t).toBe(true);
   for (const t of ["something nice", "order from Spice House 7, whatever they recommend", "mera cart dikhao", "a light jain lunch", "yes"]) expect(wantsIdeas(t), t).toBe(false);
+});
+
+test("Hindi in English letters is told apart from English", () => {
+  for (const t of ["kuch teekha mangwa do", "main mangalwar ko nonveg nahi khata", "150 ke andar dessert"]) expect(isRomanHindi(t), t).toBe(true);
+  for (const t of ["I do not eat chicken on Tuesdays", "a main course under 300", "one masala dosa and a mango lassi", "do it", "aloo paratha please"]) expect(isRomanHindi(t), t).toBe(false);
 });
 
 test("a request with a taste or a price limit is enough to search on", () => {

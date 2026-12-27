@@ -138,6 +138,10 @@ export function wantsFood(text: string): boolean {
   return limitIn(text) !== undefined || (taste && /\b(order|get|find|give|want|bring|manga\w*|mangwa\w*|chahiye|de do|dedo|khana hai|khata hai)\b/.test(t));
 }
 
+/** Hindi written in English letters. The words here are not English words, so "main course" and "do it" stay English. */
+export const isRomanHindi = (text: string): boolean =>
+  /\b(hai|hain|hoon|hun|nahi|nahin|mujhe|mujhko|mera|meri|mere|kuch|koi|mangwa\w*|mangao|mangana|chahiye|karo|kardo|andar|teekha|teekhi|tikha|meetha|khana|khata|khati|khate|kya|kaise|kitna|kitne|aur|bhi|aaj|abhi|bina|ke|ka|ki|ko|wala|wali|accha|acha|theek|haan|dikhao|batao|sakte|sakti|rupaye|jaldi|bhejo|dedo|hatao|badlo)\b/i.test(text);
+
 /** "Talk to me in English", "हिंदी में बात करो". Genie keeps to it until the user asks for something else. */
 export function languageAsked(text: string): "hi" | "en" | undefined {
   const t = plain(text).replace(/[.!?।]+\s*$/, "").trim();
