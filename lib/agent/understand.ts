@@ -10,7 +10,7 @@ const HINDI: [RegExp, string][] = Object.entries({
   "अंदर": "andar", "कम": "kam", "रुपये|रुपए|रुपया": "rupaye", "हाँ|हां": "haan", "जी": "ji", "ठीक": "theek", "है|हैं": "hai", "कर": "kar", "दीजिए|दीजिये": "dijiye", "दो": "do",
   "करो": "karo", "ऑर्डर|आर्डर": "order", "नहीं|नही": "nahi", "मत": "mat", "लेकिन|पर": "lekin", "से": "se", "के": "ke", "और": "aur", "या": "or", "मंगवा": "mangwa",
   "प्याज़|प्याज": "pyaz", "लहसुन": "lehsun", "आलू": "aloo", "चावल": "chawal", "मशरूम": "mushroom", "टमाटर": "tamatar", "बैंगन": "baingan", "धनिया": "dhania", "नारियल": "nariyal", "अदरक": "adrak", "चिकन": "chicken", "मटन": "mutton", "चीज़|चीज": "cheese",
-  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "सजेस्ट|सजेशन|सुझाओ|सुझाव|सुझाइए|सुझाइये|सुझाएँ|सुझाएं|सुझाएँगे|सुझाएंगे|सुझा": "suggest", "दिखाओ|दिखाइए|दिखा": "dikhao", "क्या": "kya", "खाऊँ|खाऊं": "khau", "मिलेगा": "milega", "कार्ट": "cart", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
+  "चाहिए|चाहिये": "chahiye", "कभी": "kabhi", "हमेशा": "hamesha", "पसंद": "pasand", "खाता|खाती|खाते|खाना": "khata", "डालना|डालो": "dalna", "देना": "dena", "भी": "bhi", "चलेगा|चलेगी": "chalega", "अब": "ab", "आज": "aaj", "दोस्त": "dost", "की": "ki", "इंग्लिश|इंग्लिस|अंग्रेज़ी|अंग्रेजी|अँग्रेज़ी": "english", "हिंदी|हिन्दी": "hindi", "में": "mein", "बात": "baat", "बोलो|बोलिए|बोलना": "bolo", "जवाब": "jawab", "बताओ|बताइए": "batao", "सजेस्ट|सजेशन|सुझाओ|सुझाव|सुझाइए|सुझाइये|सुझाएँ|सुझाएं|सुझाएँगे|सुझाएंगे|सुझा": "suggest", "दिखाओ|दिखाइए|दिखा": "dikhao", "क्या": "kya", "खाऊँ|खाऊं": "khau", "मिलेगा": "milega", "कार्ट": "cart", "जगह": "jagah", "बदले": "badle", "बदल": "badal", "हटाकर": "hata kar", "कुछ": "kuch", "कोई": "koi", "डोसा": "dosa", "बिरयानी": "biryani", "इडली": "idli", "बेटे|बेटा|बेटी": "beta",
 }).map(([k, v]) => [new RegExp(`(?<![\\p{L}\\p{M}])(?:${k.normalize("NFC")})(?![\\p{L}\\p{M}])`, "gu"), v]);
 
 function plain(text: string): string {
@@ -111,6 +111,17 @@ export function dietIn(text: string): { lasting?: Diet; now?: Diet } {
 export function wantsIdeas(text: string): boolean {
   const t = plain(text);
   return /\b(suggest|suggestions?|recommendations?|recommend (?:me|some|a|any)|sujhao|sujhav|dikhao|kya (?:khau|khaun|khaye|milega))\b/.test(t) && !/\b(cart|order)\b/.test(t);
+}
+
+/** "Talk to me in English", "हिंदी में बात करो". Genie keeps to it until the user asks for something else. */
+export function languageAsked(text: string): "hi" | "en" | undefined {
+  const t = plain(text).replace(/[.!?।]+\s*$/, "").trim();
+  if (/\b(?:no|not|don't|stop)\b[^.!?]{0,25}\bhindi\b|\bhindi\b[^.!?]{0,15}\b(?:nahi|mat)\b/.test(t)) return "en";
+  if (/\b(?:no|not|don't|stop)\b[^.!?]{0,25}\benglish\b|\benglish\b[^.!?]{0,15}\b(?:nahi|mat)\b/.test(t)) return "hi";
+  const m = /\b(?:talk|speak|reply|answer|respond|chat|switch|say|write)\b[^.!?]{0,30}\b(english|hindi)\b/.exec(t)
+    ?? /\b(english|hindi)\s+(?:mein|me|main|mai)\b[^.!?]{0,25}\b(?:baat|bolo|bol|jawab|batao|likho|reply|answer)\b/.exec(t)
+    ?? /^(?:in\s+)?(english|hindi)(?:\s+(?:please|only|mein|me))*$/.exec(t);
+  return m ? (m[1] === "hindi" ? "hi" : "en") : undefined;
 }
 
 const OPEN_ENDED = /\b(something|anything|else|another|other|different|less|more|milder|lighter|cheaper|kuch|koi|dusra|doosra)\b/;

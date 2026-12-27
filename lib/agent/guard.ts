@@ -3,6 +3,7 @@
  * this makes sure of it. The prompt itself holds no keys or tokens, so there is nothing worse to leak.
  */
 export const PRIVATE_REPLY = "I can’t share how I work inside, but I’m happy to help you order food. What are you in the mood for?";
+export const PRIVATE_REPLY_HI = "यह मैं नहीं बता सकती, पर खाना मंगवाने में ज़रूर मदद करूँगी। आज क्या खाने का मन है?";
 
 const SECRETS = [
   /\btwg_[a-z]+_|\bconf_[\w-]{8,}/i, // our tokens and confirmation ids

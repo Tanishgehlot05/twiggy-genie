@@ -26,6 +26,20 @@ const NOT_HEARD = "I did not hear anything. Check the microphone, then try again
 const MAX_LOOKS = 6; // live reads of one recording, because the free speech limit is small
 /** Tells the browser and screen readers which script this is, so Hindi gets a matching size. */
 const langOf = (s: string) => (/[\u0900-\u097F]/.test(s) ? "hi" : undefined);
+const STATUS_HINDI: Record<string, string> = {
+  PLACED: "ऑर्डर हो गया", ACCEPTED: "रेस्टोरेंट ने आपका ऑर्डर ले लिया है", PREPARING: "आपका खाना बन रहा है",
+  OUT_FOR_DELIVERY: "आपका ऑर्डर रास्ते में है", DELIVERED: "ऑर्डर पहुँच गया। खाने का आनंद लें!", CANCELLED: "ऑर्डर रद्द हो गया",
+};
+/** Genie is a woman, so only browser voices known to be women's are used. Hindi and Indian English come first. */
+const HER_VOICES = {
+  hi: [/google हिन्दी|google hindi|swara|kalpana|lekha|ananya|kavya/i],
+  en: [/neerja|heera|veena/i, /google us english|google uk english female|zira|jenny|aria|samantha|karen/i],
+};
+function herVoice(lang: "hi" | "en") {
+  const voices = window.speechSynthesis?.getVoices().filter((v) => v.lang.toLowerCase().startsWith(lang)) ?? [];
+  for (const names of HER_VOICES[lang]) { const v = voices.find((x) => names.test(x.name)); if (v) return v; }
+}
+const HINGLISH = /\b(hai|hain|hoon|aap|aapke|aapki|kya|nahi|mein|liye|khana|chahenge|kar|karo)\b/gi;
 const isCart = (s: string) => ["add_to_cart", "view_cart", "preview_order"].includes(s);
 
 function outcome({ name, ok, result }: Step) {
@@ -52,6 +66,7 @@ export function Genie({ user: initial }: { user: User }) {
   const [speak, setSpeak] = useState(false);
   const [voicing, setVoicing] = useState(false);
   const speakNow = useRef(false); // the latest value, for replies that were already on the way
+  const hindi = useRef(false); // the language of the latest reply
   const player = useRef<HTMLAudioElement | null>(null);
   const [listening, setListening] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -84,7 +99,7 @@ export function Genie({ user: initial }: { user: User }) {
     es.onmessage = (m) => {
       const o: Order = JSON.parse(m.data);
       setOrder(o);
-      if (o.status !== last && o.status !== "PLACED") add({ from: "update", text: STATUS_TEXT[o.status] });
+      if (o.status !== last && o.status !== "PLACED") add({ from: "update", text: (hindi.current ? STATUS_HINDI : STATUS_TEXT)[o.status] });
       last = o.status;
       if (o.status === "DELIVERED" || o.status === "CANCELLED") es.close();
     };
@@ -124,6 +139,7 @@ export function Genie({ user: initial }: { user: User }) {
           if (e.type === "done") chatId.current = e.chatId;
         }
       }
+      if (spoken) hindi.current = !!langOf(spoken);
       if (speakNow.current && spoken) void readAloud(spoken);
     } catch (e) {
       patch(id, (x) => ({ ...x, text: (e as Error).message, error: true }));
@@ -133,11 +149,12 @@ export function Genie({ user: initial }: { user: User }) {
 
   function hush() { window.speechSynthesis?.cancel(); player.current?.pause(); }
 
-  /** Uses the browser's own voice if it has one for this language. Otherwise the server makes the audio. */
+  /** Uses the browser's own voice if it has a woman's voice for this language. Otherwise the server makes the audio. */
   async function readAloud(words: string) {
     hush();
-    const lang = langOf(words) ?? "en";
-    const voice = window.speechSynthesis?.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+    // Browser voices cannot read Hindi typed in English letters, so the server reads that.
+    const hinglish = !langOf(words) && (words.match(HINGLISH)?.length ?? 0) > 1;
+    const voice = hinglish ? undefined : herVoice(langOf(words) ? "hi" : "en");
     if (voice) {
       const u = new SpeechSynthesisUtterance(words);
       u.voice = voice; u.lang = voice.lang;
@@ -177,7 +194,7 @@ export function Genie({ user: initial }: { user: User }) {
     if (!Recognition || "brave" in navigator || mustRecord.current) return void record(before);
     const r = new Recognition();
     let words = "", problem = "";
-    r.lang = "en-IN"; // also hears Hinglish
+    r.lang = hindi.current ? "hi-IN" : "en-IN"; // en-IN also hears Hinglish
     r.continuous = true; r.interimResults = true;
     r.onresult = (e: any) => { words = [...e.results].map((x: any) => x[0].transcript.trim()).join(" "); setText((before + words).slice(0, 1000)); };
     r.onerror = (e: any) => { problem = e.error; };
@@ -199,7 +216,7 @@ export function Genie({ user: initial }: { user: User }) {
     // The speech service invents words for silence, such as "Thank you", so the page checks that somebody spoke.
     const sound = new AudioContext(), meter = sound.createAnalyser(), wave = new Float32Array(meter.fftSize);
     sound.createMediaStreamSource(stream).connect(meter);
-    let loud = 0, loudSent = 0, looks = 0, busyLooking = false, finished = false, hindi = false, seen = false;
+    let loud = 0, loudSent = 0, looks = 0, busyLooking = false, finished = false, inHindi = hindi.current, seen = false;
     const read = async (query: string) => {
       const res = await fetch(`/api/transcribe${query}`, { method: "POST", headers: { "Content-Type": r.mimeType || "audio/webm" }, body: new Blob(parts) });
       const out = await res.json().catch(() => null);
@@ -213,8 +230,8 @@ export function Genie({ user: initial }: { user: User }) {
       if (busyLooking || finished || looks >= MAX_LOOKS || loud - loudSent < 4) return;
       busyLooking = true; looks++; loudSent = loud;
       try {
-        const out = await read(`?live=1${hindi ? "&hindi=1" : ""}`);
-        hindi = out.hindi;
+        const out = await read(`?live=1${inHindi ? "&hindi=1" : ""}`);
+        inHindi = out.hindi;
         if (!finished && out.text) show(out.text);
       } catch { looks = MAX_LOOKS; } // out of quota: the full text still comes at the end
       busyLooking = false;
@@ -245,7 +262,7 @@ export function Genie({ user: initial }: { user: User }) {
   async function act(run: () => Promise<void>) { setNotice(""); try { await run(); } catch (e) { setNotice((e as Error).message); } }
   const setQuantity = (dish_id: string, quantity: number) => act(async () => setCart(await api("/api/cart", "POST", { dish_id, quantity, mode: "set" })));
 
-  function newChat() { chatId.current = undefined; setLog([]); setTaste([]); setNotice(""); }
+  function newChat() { chatId.current = undefined; hindi.current = false; hush(); setLog([]); setTaste([]); setNotice(""); }
 
   const last = log.findLast((e) => e.from !== "update");
   const waiting = !busy && last?.from === "genie" && !!last.preview;

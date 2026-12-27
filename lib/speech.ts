@@ -59,13 +59,17 @@ export function toWav(data: Buffer, mimeType: string): Buffer {
   return Buffer.concat([head, data]);
 }
 
-/** English and Hindi speech from Gemini. Each model has its own free limit, so the next one takes over. */
+/** Hindi typed in English letters, such as "aap kya khana chahenge", also needs a Hindi speaker. */
+const HINGLISH = /\b(hai|hain|hoon|aap|aapke|aapki|kya|nahi|mein|liye|khana|chahenge|kar|karo)\b/gi;
+export const speechLanguage = (text: string) => (/[\u0900-\u097F]/.test(text) || (text.match(HINGLISH)?.length ?? 0) > 1 ? "hi-IN" : "en-IN");
+
+/** English and Hindi speech from Gemini, with one Indian woman's voice for both. Each model has its own free limit, so the next one takes over. */
 export async function speak(text: string): Promise<Buffer> {
   const models = (process.env.VOICE_MODELS ?? "gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview").split(",").map((m) => m.trim()).filter(Boolean);
   for (const model of process.env.GEMINI_API_KEY ? models : []) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY!, "Content-Type": "application/json" }, signal: AbortSignal.timeout(18_000),
-      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } } }),
+      body: JSON.stringify({ contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { languageCode: speechLanguage(text), voiceConfig: { prebuiltVoiceConfig: { voiceName: "Leda" } } } } }),
     }).catch(() => null);
     const audio = res?.ok ? (await res.json().catch(() => null))?.candidates?.[0]?.content?.parts?.[0]?.inlineData : null;
     if (audio?.data) return toWav(Buffer.from(audio.data, "base64"), audio.mimeType ?? "");

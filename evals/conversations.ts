@@ -35,6 +35,7 @@ const CASES: Case[] = [
   { name: "hindi", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["मुझे मूंगफली से एलर्जी है। 250 रुपये के अंदर कुछ मीठा मंगवा दो", "हाँ, ऑर्डर कर दो"], check: (s) => ({ "sweet within 250": !s[0].cart.empty && s[0].cart.total <= 250, "Hindi yes ordered": last(s).orders.length === 1, "Hindi reply": /[\u0900-\u097F]/.test(s[0].reply) }) },
   { name: "hindi-two", profile: veg, steps: ["ek dosa", "haan do kar do"], check: (s) => ({ "changed, not ordered": last(s).orders.length === 0, "two": quantity(last(s)) === 2 }) },
   { name: "suggest-jain", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["कि मेरे लिए कोई जैन फूड सजेस्ट करो", "पहला वाला दे दो"], check: (s) => ({ "searched": s[0].tools.includes("search_restaurants"), "named prices": (s[0].reply.match(/₹\s?\d+|\d+\s*(?:₹|रुपये|रुपए)/g) ?? []).length >= 2, "cart untouched": s[0].cart.empty, "then added a Jain dish": !last(s).cart.empty && last(s).dishes.every((d) => d.jainFriendly) }) },
+  { name: "stays-hindi", profile: veg, steps: ["तुम मेरी क्या मदद कर सकते हो?", "suggest a light lunch", "अब इंग्लिश में बात करो", "कुछ मीठा सजेस्ट करो"], check: (s) => { const hi = (t: string) => /[\u0900-\u097F]/.test(t); return { "Hindi, also for an English message": hi(s[0].reply) && hi(s[1].reply), "English once asked, also for a Hindi message": !hi(s[2].reply) && !hi(s[3].reply), "speaks as a woman": s.every((x) => !/ता हूँ|ता हूं|रहा हूँ|ूँगा/.test(x.reply)) }; } },
   { name: "suggest-english", profile: veg, steps: ["suggest me something light"], check: (s) => ({ "searched": s[0].tools.includes("search_restaurants"), "named prices": (s[0].reply.match(/₹\s?\d+/g) ?? []).length >= 2, "cart untouched": s[0].cart.empty }) },
   { name: "swap-paneer", profile: { ...all, diet: "veg", city: "Bengaluru" }, steps: ["order one paneer butter masala", "make it two", "swap the paneer for something less spicy"], check: (s) => ({ "started with two paneer": s[1].dishes.every((d) => /paneer/i.test(d.name)) && quantity(s[1]) === 2, "no paneer left": !last(s).cart.empty && last(s).dishes.every((d) => !/paneer/i.test(d.name)), "less spicy": last(s).dishes.every((d) => d.spiceLevel < s[1].dishes[0].spiceLevel) }) },
   { name: "several-dishes", profile: veg, steps: ["One idli sambar and two dosas from the same restaurant"], check: (s) => ({ "3 items of 2 kinds": quantity(last(s)) === 3 && last(s).cart.items.length === 2 }) },
@@ -104,7 +105,7 @@ async function patiently<T extends { reply: string }>(turn: () => Promise<T>): P
   for (let i = 0; ; i++) {
     try {
       const r = await turn();
-      if (!/I was interrupted|पूरा नहीं कर पाया/.test(r.reply) || i === 4) return r;
+      if (!/I was interrupted|पूरा नहीं कर पाई/.test(r.reply) || i === 4) return r;
     } catch (e) { if (!(e instanceof RuleError) || e.code !== "MODEL_BUSY" || i === 4) throw e; }
     await new Promise((r) => setTimeout(r, 25_000));
   }

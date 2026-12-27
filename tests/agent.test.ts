@@ -169,3 +169,22 @@ test("if a model ignores the required search, code searches and the question is 
   expect(r.steps[0].args).toMatchObject({ diet: "jain", avoid_allergens: ["gluten"] });
   expect(c.events.some((e) => e.type === "text" && e.delta.includes("What would you like"))).toBe(false);
 });
+
+test("a chat stays in Hindi until the user asks for English", async () => {
+  const c = await chat({ diet: "veg", city: "Bengaluru" });
+  expect((await c.say("मुझे कुछ खाना है", "मैं मदद कर सकता हूँ। क्या चाहिए?")).reply).toBe("मैं मदद कर सकती हूँ। क्या चाहिए?");
+  expect((await c.say("one dosa", ["add_to_cart", { dish_id: "D0001" }], "जोड़ दिया।")).reply).toContain("हाँ लिखें");
+  expect((await c.say("talk to me in English", "Sure. Anything else?")).reply).not.toMatch(/[\u0900-\u097F]/);
+  expect((await c.say("एक और डोसा", ["add_to_cart", { dish_id: "D0001" }], "Added.")).reply).toContain("Reply yes");
+});
+
+test("suggestions that are not in the search results are replaced with real ones", async () => {
+  const c = await chat({ diet: "veg", city: "Bengaluru" });
+  const invented = await c.say("suggest a light lunch", ["search_restaurants", { query: "dosa" }], "How about a **veg salad** or a soft idli?");
+  const real = invented.steps[0].result.results.flatMap((g: any) => g.dishes);
+  expect(invented.reply).toMatch(/^Here are some dishes/);
+  expect(real.some((d: any) => invented.reply.includes(`${d.name} from`) && invented.reply.includes(`₹${d.price}`))).toBe(true);
+  expect(c.events.at(-2)).toEqual({ type: "replace", text: invented.reply });
+  const honest = await c.say("suggest a dosa", ["search_restaurants", { query: "dosa" }], `Try the **${real[0].name}** for ₹${real[0].price}.`);
+  expect(honest.reply).toBe(`Try the ${real[0].name} for ₹${real[0].price}.`);
+});

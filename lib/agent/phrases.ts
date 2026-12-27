@@ -8,6 +8,8 @@ const EN = {
   fresh: "Nothing was ordered. Here is a fresh preview. Reply yes to order.",
   notOrdered: "No problem, nothing was ordered. Your cart is saved. What would you like to change?",
   interrupted: "Sorry, I was interrupted before I could finish. Please send that again in a minute.",
+  ideas: (list: string) => `Here are some dishes that are safe for you: ${list}. Which one should I add?`,
+  at: (dish: string, r: string, price: number) => `${dish} from ${r} (₹${price})`,
   unclear: "Sorry, I could not work that out. Could you tell me the dish or type of food you want?",
 };
 const HI: typeof EN = {
@@ -16,8 +18,10 @@ const HI: typeof EN = {
   placed: (r, min) => `${r} पर ऑर्डर हो गया। करीब ${min} मिनट लगेंगे। अपडेट यहीं मिलते रहेंगे।`,
   fresh: "अभी कुछ ऑर्डर नहीं हुआ। यह नया प्रीव्यू है। ऑर्डर करने के लिए हाँ लिखें।",
   notOrdered: "कोई बात नहीं, कुछ ऑर्डर नहीं हुआ। आपका कार्ट सुरक्षित है। क्या बदलना है?",
-  interrupted: "माफ़ कीजिए, मैं पूरा नहीं कर पाया। एक मिनट बाद फिर से भेजें।",
-  unclear: "माफ़ कीजिए, मैं समझ नहीं पाया। कौन सी डिश या किस तरह का खाना चाहिए?",
+  interrupted: "माफ़ कीजिए, मैं पूरा नहीं कर पाई। एक मिनट बाद फिर से भेजें।",
+  ideas: (list) => `ये डिश आपके लिए सुरक्षित हैं: ${list}। इनमें से कौन सी जोड़ूँ?`,
+  at: (dish, r, price) => `${r} से ${dish} (₹${price})`,
+  unclear: "माफ़ कीजिए, मैं समझ नहीं पाई। कौन सी डिश या किस तरह का खाना चाहिए?",
 };
-export const phrases = (text: string) => (inHindi(text) ? HI : EN);
+export const phrases = (hindi: boolean) => (hindi ? HI : EN);
 export const YES_PROMPTS = [EN.yesPrompt, HI.yesPrompt];

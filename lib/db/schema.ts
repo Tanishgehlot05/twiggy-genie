@@ -69,7 +69,7 @@ export const cartItems = pgTable("cart_items", {
   quantity: integer("quantity").notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.dishId] })]);
 
-export type Constraints = { avoid: string[]; diet?: string; maxTotal?: number; dislikes?: string[] };
+export type Constraints = { avoid: string[]; diet?: string; maxTotal?: number; dislikes?: string[]; language?: "hi" | "en" };
 
 export const confirmations = pgTable("confirmations", {
   id: text("id").primaryKey(),

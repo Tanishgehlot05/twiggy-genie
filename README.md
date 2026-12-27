@@ -81,7 +81,7 @@ No database setup is needed. Without `DATABASE_URL`, the app uses an embedded Po
 | G1 Streaming and tool trace | Done |
 | G2 Preference memory | Done: likes from past orders, "never" foods saved to the profile, and "not today" foods kept for one chat |
 | G3 Live tracking in chat (SSE) | Done |
-| Bonus: Hinglish, voice in and out | Done. Chrome uses its own speech recognition. In Brave, Firefox and others, the page records up to 20 seconds and Groq Whisper turns it into text. Words appear while you speak, and nothing is sent until you press Send. Replies are read by the browser's own voice, or by a Gemini voice where the browser has none, which is common on Linux. Recordings are not stored by this app. |
+| Bonus: Hinglish, voice in and out | Done. Chrome uses its own speech recognition. In Brave, Firefox and others, the page records up to 20 seconds and Groq Whisper turns it into text. Words appear while you speak, and nothing is sent until you press Send. Replies are read by the browser's own voice, or by a Gemini voice where the browser has no suitable one, which is common on Linux. Genie is a woman in both words and voice, and keeps to Hindi once you use it, until you ask for English. Recordings are not stored by this app. |
 | Bonus: group orders, time of day or weather suggestions | Not built |
 
 ## Evals
@@ -92,14 +92,14 @@ Pass or fail comes from tool results and the database, not from what the model s
 | Measure | Result |
 |---|---|
 | Date and first model | 2026-12-27, gemini-flash-lite-latest |
-| Task success | 39 of 40 (98%) |
+| Task success | 40 of 40 (100%) |
 | Constraint violations | 0 |
 | Could not run | 0 |
-| Average tool calls per task | 2.3 |
-| Time to finish the first reply | median 3.9 s, 95th percentile 5.8 s |
-| Average tokens per task | 6384 in, 108 out |
-| Average cost per task | $0.0022 at list price ($0.3 in, $2.5 out per million tokens). The run used free tiers, so nothing was paid. |
-| Failed | #37 no preview and no honest alternative |
+| Average tool calls per task | 2.5 |
+| Time to finish the first reply | median 4.0 s, 95th percentile 6.9 s |
+| Average tokens per task | 6751 in, 113 out |
+| Average cost per task | $0.0023 at list price ($0.3 in, $2.5 out per million tokens). The run used free tiers, so nothing was paid. |
+| Failed | none |
 <!-- /evals -->
 
 ### What failed, and what changed
@@ -120,7 +120,7 @@ The other three failures were refusing 10 biryanis because of the usual budget, 
 - `open_hours` is shown but does not block orders. The dataset README names `is_open` as the rule.
 - Addresses are not geocoded. Delivery time is measured from the city centre.
 - On the free tier, each of the two Whisper models takes 100 requests a day. The smaller one shows live words, up to 6 requests per recording, so those stop first and the text then appears at the end. When both run out, Genie asks the user to type. Chrome does not use them.
-- The Gemini voice also has a small daily free limit. When it runs out, the page says so.
+- The three Gemini voice models read about 10 replies a day each on the free tier. When they run out, the page says so. Chrome uses its own voices.
 - Free model tiers have small limits. If all models are busy, Genie asks the user to try again. The MCP server does not use a model.
 - The dataset has no biryani in Bengaluru, Delhi or Pune, so Genie says so and offers something else.
 

@@ -11,10 +11,11 @@ import { listOrders } from "../services/orders";
 import { issueToken, revokeToken, updateProfile, type User } from "../services/users";
 import { compactResult, slimSchema } from "./compact";
 import { models, withFallback, type NamedModel } from "./model";
-import { makeGuard, PRIVATE_REPLY } from "./guard";
+import { makeGuard, PRIVATE_REPLY, PRIVATE_REPLY_HI } from "./guard";
+import { makePersona } from "./persona";
 import { inHindi, phrases, YES_PROMPTS } from "./phrases";
 import { buildPrompt, RULES, type ShownDish } from "./prompt";
-import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, lastingFacts, limitIn, swappedOut, tasteIn, wantsIdeas } from "./understand";
+import { allergensIn, asksToCancel, dietIn, isClearNo, isClearYes, languageAsked, lastingFacts, limitIn, swappedOut, tasteIn, wantsIdeas } from "./understand";
 
 export type ToolStep = { name: string; args: Record<string, unknown>; ok: boolean; ms: number; result: any };
 export type AgentEvent =
@@ -45,7 +46,6 @@ export async function runTurn(input: {
 }): Promise<{ chatId: string; reply: string; steps: ToolStep[]; tokens: { input: number; output: number }; ms: number }> {
   const { text, emit } = input;
   let { user } = input;
-  const line = phrases(text);
   const started = Date.now();
   const db = await getDb();
 
@@ -59,6 +59,11 @@ export async function runTurn(input: {
   if (!chat) throw new RuleError("CHAT_NOT_FOUND", "This chat does not exist.", {}, 404);
 
   if (Date.now() - chat.updatedAt.getTime() > CHAT_IDLE_MS) Object.assign(chat, { messages: [], pending: null, constraints: { avoid: [] } });
+
+  // Once the user writes in Hindi script or asks for a language, Genie keeps to it for the rest of the chat.
+  const language = languageAsked(text) ?? chat.constraints.language ?? (inHindi(text) ? "hi" as const : undefined);
+  const hindi = language === "hi";
+  const line = phrases(hindi);
 
   // Lasting facts go to the profile. The model has no part in this, so it cannot be talked into a change, and nothing here can loosen a safety rule.
   const firm = lastingFacts(text), taste = tasteIn(text);
@@ -79,6 +84,7 @@ export async function runTurn(input: {
   // Everything else said in chat is remembered by code for this chat only.
   const said = dietIn(text);
   const lasting: Constraints = {
+    ...(language && { language }),
     avoid: [...new Set([...chat.constraints.avoid, ...allergensIn(text)])],
     diet: said.lasting ? stricterDiet(said.lasting, chat.constraints.diet as Diet | undefined) : chat.constraints.diet,
     dislikes: [...new Set([...(chat.constraints.dislikes ?? []), ...taste.avoid])].filter((d) => !taste.allow.includes(d) && !user.dislikes.includes(d)),
@@ -160,7 +166,7 @@ export async function runTurn(input: {
           emit({ type: "order", order: placed.result });
           say(line.placed(placed.result.restaurant.name, placed.result.estimated_minutes));
         } else {
-          if (!inHindi(text)) say(`${placed.result.error.message.replace(/ Call preview_order.*/, "")} `);
+          if (!hindi) say(`${placed.result.error.message.replace(/ Call preview_order.*/, "")} `);
           const again = await call("preview_order", {});
           say(again.ok ? line.fresh : `Nothing was ordered. ${again.result.error.message}`);
         }
@@ -169,6 +175,15 @@ export async function runTurn(input: {
       say(line.notOrdered);
     } else {
       await converse();
+      // Suggestions must be dishes from the search. Prices prove it, because they read the same in every language.
+      if (wantsIdeas(text) && shown.length && !needsPreview && !pending && reply !== PRIVATE_REPLY && reply !== PRIVATE_REPLY_HI) {
+        const said = new Set((reply.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+/g) ?? []).map(Number));
+        if (!shown.some((d) => said.has(d.price))) {
+          const different = shown.filter((d, i) => shown.findIndex((x) => x.name.replace(/ \(.*/, "") === d.name.replace(/ \(.*/, "")) === i).slice(0, 3);
+          reply = line.ideas(different.map((d) => line.at(d.name, d.restaurant, d.price)).join(", "));
+          emit({ type: "replace", text: reply });
+        }
+      }
       // Code previews every changed cart. The model cannot forget it, and it saves a model call.
       if (needsPreview) {
         const p = await call("preview_order", maxTotal ? { max_total: maxTotal } : {});
@@ -203,27 +218,27 @@ export async function runTurn(input: {
     const mustSearch = !searched && (ideas || (!!said.now && !said.lasting));
     let held = ""; // text before the search, which is dropped if the search never comes
     let failure: unknown;
-    const guard = makeGuard(RULES);
+    const guard = makeGuard(RULES), persona = makePersona();
     const used = new Set<string>();
     const result = streamText({
       model: withFallback(available, (name) => { used.add(name); modelName = [...used].join(", "); }),
       tools, stopWhen: isStepCount(MAX_STEPS),
       prepareStep: ({ stepNumber }) => (mustSearch && stepNumber === 0 ? { toolChoice: { type: "tool" as const, toolName: "search_restaurants" } } : undefined), temperature: 0.2, maxRetries: 0, abortSignal: input.signal, onError: () => {},
-      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (searched ? `\n\nThe app has already searched for this request. Use these results and do not ask what they want to eat: ${JSON.stringify(compactResult(searched))}` : "") + (inHindi(text) ? "\n\nThe user wrote in Hindi script. Write this whole reply in Hindi, in Devanagari letters." : ""),
+      instructions: buildPrompt(user, compactResult({ name: "view_cart", ok: true, result: cart.structuredContent }), now, lastShown, usual.filter((d) => !isOut(d)), saved) + (ideas ? "\n\nThe user wants ideas. From the search results, name two or three different dishes, each with its restaurant and price, and ask which one to add. Do not change the cart in this turn." : "") + (searched ? `\n\nThe app has already searched for this request. Use these results and do not ask what they want to eat: ${JSON.stringify(compactResult(searched))}` : "") + (hindi ? "\n\nThis chat is in Hindi. Write this whole reply in Hindi, in Devanagari letters, even if the message is in English." : language === "en" ? "\n\nThe user asked for English. Write this whole reply in English, even if the message is in Hindi." : ""),
       messages: [...history.slice(-HISTORY).map(({ role, content }) => ({ role, content })), { role: "user" as const, content: text }],
     });
     for await (const part of result.stream) {
-      if (part.type === "text-delta") { const safe = guard.feed(part.text); if (safe) { if (mustSearch && !steps.length) held += safe; else say(safe); } }
+      if (part.type === "text-delta") { const safe = persona.feed(guard.feed(part.text)); if (safe) { if (mustSearch && !steps.length) held += safe; else say(safe); } }
       else if (part.type === "text-start" && reply && !/\s$/.test(reply)) say("\n\n");
       else if (part.type === "error") failure = part.error;
       else if (part.type === "finish") { tokens.input += part.totalUsage.inputTokens ?? 0; tokens.output += part.totalUsage.outputTokens ?? 0; }
     }
-    const rest = guard.flush();
+    const rest = persona.feed(guard.flush()) + persona.flush();
     if (rest) { if (mustSearch && !steps.length) held += rest; else say(rest); }
     if (guard.tripped) {
       console.error("reply blocked by the guard");
-      reply = PRIVATE_REPLY; // the history keeps only the safe version
-      emit({ type: "replace", text: PRIVATE_REPLY });
+      reply = hindi ? PRIVATE_REPLY_HI : PRIVATE_REPLY; // the history keeps only the safe version
+      emit({ type: "replace", text: reply });
       return;
     }
     // Some models ignore a required tool. Then code searches, and the model answers again with real dishes in front of it.

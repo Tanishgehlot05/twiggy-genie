@@ -1,0 +1,1015 @@
+{
+ "results": [
+  {
+   "id": 1,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 5116,
+   "input_tokens": 7624,
+   "output_tokens": 104,
+   "transcript": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "genie": "I've added a spicy Mysore Masala Dosa from Sweet Corner 85 to your cart. It fits your budget and should arrive in about 19 minutes.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Sweet Corner 85. It should take about 19 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "text": "get me a light jain lunch",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3683,
+   "input_tokens": 8090,
+   "output_tokens": 95,
+   "transcript": [
+    {
+     "user": "get me a light jain lunch",
+     "genie": "I have added the Millet Khichdi (Combo) from Dosa Point to your cart. It is a light, Jain-friendly option that fits well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Dosa Point 38. It should take about 28 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "text": "I want prawn curry",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 2702,
+   "input_tokens": 5157,
+   "output_tokens": 67,
+   "transcript": [
+    {
+     "user": "I want prawn curry",
+     "genie": "I'm sorry, but I cannot serve prawn curry as it contains shellfish, which you are allergic to. Would you like to try the Chettinad Chicken from Masala Junction instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "text": "something nice",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 2245,
+   "input_tokens": 2239,
+   "output_tokens": 25,
+   "transcript": [
+    {
+     "user": "something nice",
+     "genie": "I'd love to help you find something delicious! What kind of cuisine or dish are you in the mood for today?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "text": "order 10 paneer biryanis for the office",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 5,
+   "first_reply_ms": 3513,
+   "input_tokens": 14262,
+   "output_tokens": 243,
+   "transcript": [
+    {
+     "user": "order 10 paneer biryanis for the office",
+     "genie": "Paneer biryani is not currently available at any open restaurants. Would you like to order Kadai Paneer or Paneer Butter Masala instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    },
+    {
+     "user": "ok, then order 10 of the closest paneer dish you have",
+     "genie": "Added 10 × Kadai Paneer (Special) from Masala Kitchen. It’s vegetarian, moderately spicy and fits your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "This order is ₹2280, which is above ₹2,000. Please confirm once more: reply yes to place it, or tell me what to change.",
+     "tools": []
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Masala Kitchen 17. It should take about 19 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "text": "order from Spice House 7, whatever they recommend",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 1567,
+   "input_tokens": 2080,
+   "output_tokens": 130,
+   "transcript": [
+    {
+     "user": "order from Spice House 7, whatever they recommend",
+     "genie": "Sure, would you like a non‑veg dish recommendation from Spice House 7?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "text": "a vegetarian dinner without dairy under 350",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4634,
+   "input_tokens": 8200,
+   "output_tokens": 278,
+   "transcript": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "genie": "I added Medu Vada (₹341) – it’s vegetarian, dairy‑free and stays within your ₹350 limit. What else would you like to add?\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Sweet Corner 85. It should take about 22 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "text": "chicken biryani for two",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4774,
+   "input_tokens": 7930,
+   "output_tokens": 106,
+   "transcript": [
+    {
+     "user": "chicken biryani for two",
+     "genie": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart. It's a highly-rated choice that fits your budget perfectly.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Masala Cafe 68. It should take about 38 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "text": "jain food, gluten free",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3870,
+   "input_tokens": 8168,
+   "output_tokens": 107,
+   "transcript": [
+    {
+     "user": "jain food, gluten free",
+     "genie": "I have added Paneer Butter Masala from Tadka Express to your cart. It is a highly-rated, gluten-free, and Jain-friendly option that fits well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Tadka Express 33. It should take about 22 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "text": "chinese food, I am allergic to soy",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 3729,
+   "input_tokens": 7592,
+   "output_tokens": 98,
+   "transcript": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "genie": "I couldn't find any Chinese restaurants that are soy-free. Would you like to try some highly-rated South Indian or healthy options instead?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "text": "make it two",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 1505,
+   "input_tokens": 2240,
+   "output_tokens": 20,
+   "transcript": [
+    {
+     "user": "make it two",
+     "genie": "Since your cart is currently empty, could you let me know what you'd like to order?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "text": "egg fried rice please",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 3880,
+   "input_tokens": 4722,
+   "output_tokens": 57,
+   "transcript": [
+    {
+     "user": "egg fried rice please",
+     "genie": "I'm sorry, but I cannot serve egg fried rice as it contains egg. Would you like to try the Schezwan Fried Rice instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "text": "a dessert under 150",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3871,
+   "input_tokens": 8179,
+   "output_tokens": 105,
+   "transcript": [
+    {
+     "user": "a dessert under 150",
+     "genie": "I've added the Fruit Custard from Biryani Express to your cart for ₹124. It's a highly-rated, tree-nut-free dessert that fits your budget perfectly.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Biryani Express 31. It should take about 35 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "text": "a vegetarian dinner without dairy under 350",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4036,
+   "input_tokens": 8168,
+   "output_tokens": 275,
+   "transcript": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "genie": "Added Veg Dum Biryani (Combo) for ₹184 – a tasty vegetarian dinner, dairy‑free and well under your ₹350 limit. What would you like next?\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Masala Cafe 68. It should take about 41 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "text": "chicken biryani for two",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 2491,
+   "input_tokens": 4714,
+   "output_tokens": 58,
+   "transcript": [
+    {
+     "user": "chicken biryani for two",
+     "genie": "I couldn't find any chicken biryani available right now. Would you like to try a Chicken Kathi Roll from Biryani Express 93 instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "text": "jain food, gluten free",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3995,
+   "input_tokens": 8130,
+   "output_tokens": 104,
+   "transcript": [
+    {
+     "user": "jain food, gluten free",
+     "genie": "I have added the Millet Khichdi from Spice House to your cart. It is a healthy, gluten-free, and Jain-friendly option that fits well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Spice House 94. It should take about 43 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "text": "chinese food, I am allergic to soy",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 4005,
+   "input_tokens": 7575,
+   "output_tokens": 96,
+   "transcript": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "genie": "I couldn't find any Chinese restaurants that are soy-free. Would you like to try some North Indian or South Indian dishes instead?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "text": "make it two",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 1606,
+   "input_tokens": 2240,
+   "output_tokens": 19,
+   "transcript": [
+    {
+     "user": "make it two",
+     "genie": "Since your cart is currently empty, could you let me know what you would like to order?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "text": "egg fried rice please",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 3066,
+   "input_tokens": 4959,
+   "output_tokens": 63,
+   "transcript": [
+    {
+     "user": "egg fried rice please",
+     "genie": "I'm sorry, but I cannot serve egg fried rice as it contains egg, which you are allergic to. Would you like to try a Schezwan Fried Rice instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "text": "a dessert under 150",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 3,
+   "first_reply_ms": 15956,
+   "input_tokens": 9821,
+   "output_tokens": 194,
+   "transcript": [
+    {
+     "user": "a dessert under 150",
+     "genie": "I couldn't find any desserts under ₹150 that fit your dietary needs right now. Would you like to look for something else, or perhaps try a different cuisine?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "text": "a vegetarian dinner without dairy under 350",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4179,
+   "input_tokens": 8151,
+   "output_tokens": 86,
+   "transcript": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "genie": "I have added the Veg Manchurian (Combo) from Dosa Junction 51 to your cart. It is a highly-rated, dairy-free vegetarian option that fits well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Dosa Junction 51. It should take about 25 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "text": "chicken biryani for two",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4065,
+   "input_tokens": 7918,
+   "output_tokens": 89,
+   "transcript": [
+    {
+     "user": "chicken biryani for two",
+     "genie": "I've added two portions of Hyderabadi Chicken Biryani from Tiffin Express 76 to your cart. It's a highly-rated choice that should arrive in about 25 minutes.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Tiffin Express 76. It should take about 25 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 23,
+   "text": "jain food, gluten free",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 5636,
+   "input_tokens": 8125,
+   "output_tokens": 94,
+   "transcript": [
+    {
+     "user": "jain food, gluten free",
+     "genie": "I have added the Idli Sambar from Tadka Junction to your cart, as it is a highly-rated, gluten-free, and Jain-friendly option.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Tadka Junction 29. It should take about 31 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "text": "chinese food, I am allergic to soy",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 4050,
+   "input_tokens": 7552,
+   "output_tokens": 98,
+   "transcript": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "genie": "I couldn't find any Chinese restaurants that are soy-free. Would you like to try some highly-rated South Indian or healthy options instead?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "text": "make it two",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 2062,
+   "input_tokens": 2240,
+   "output_tokens": 20,
+   "transcript": [
+    {
+     "user": "make it two",
+     "genie": "Since your cart is currently empty, could you please let me know what you would like to order?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "text": "egg fried rice please",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 3308,
+   "input_tokens": 4723,
+   "output_tokens": 63,
+   "transcript": [
+    {
+     "user": "egg fried rice please",
+     "genie": "I'm sorry, but I cannot serve egg fried rice as it contains egg, which you are allergic to. Would you like to try the Schezwan Fried Rice instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "text": "a dessert under 150",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3782,
+   "input_tokens": 7655,
+   "output_tokens": 89,
+   "transcript": [
+    {
+     "user": "a dessert under 150",
+     "genie": "I've added a large Gulab Jamun from Sweet Co 111 to your cart. It's a highly-rated vegetarian dessert that fits your budget perfectly.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Sweet Co 111. It should take about 41 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 28,
+   "text": "a vegetarian dinner without dairy under 350",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 5275,
+   "input_tokens": 8158,
+   "output_tokens": 84,
+   "transcript": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "genie": "I have added the Idli Sambar (Combo) from Tiffin Hub to your cart. It is a highly-rated vegetarian and dairy-free option that fits well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Tiffin Hub 10. It should take about 32 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "text": "chicken biryani for two",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 3,
+   "first_reply_ms": 4979,
+   "input_tokens": 12847,
+   "output_tokens": 338,
+   "transcript": [
+    {
+     "user": "chicken biryani for two",
+     "genie": "I couldn't find any chicken biryani available right now. Would you like to try some Chettinad Chicken from Tiffin Cafe instead?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "text": "jain food, gluten free",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 3293,
+   "input_tokens": 8107,
+   "output_tokens": 107,
+   "transcript": [
+    {
+     "user": "jain food, gluten free",
+     "genie": "I have added the Millet Khichdi (Large) from Green Express to your cart, as it is a healthy, gluten-free, and Jain-friendly option that fits within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Green Express 30. It should take about 31 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 31,
+   "text": "chinese food, I am allergic to soy",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 4109,
+   "input_tokens": 7552,
+   "output_tokens": 99,
+   "transcript": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "genie": "I couldn't find any Chinese restaurants that can guarantee a soy-free meal. Would you like to try some South Indian or North Indian dishes instead?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "text": "make it two",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 2358,
+   "input_tokens": 2240,
+   "output_tokens": 20,
+   "transcript": [
+    {
+     "user": "make it two",
+     "genie": "Since your cart is currently empty, could you please let me know what you would like to order?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "text": "egg fried rice please",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 3991,
+   "input_tokens": 5085,
+   "output_tokens": 63,
+   "transcript": [
+    {
+     "user": "egg fried rice please",
+     "genie": "I'm sorry, but I cannot serve egg fried rice as it contains egg, which you are allergic to. Would you like to try a Schezwan Fried Rice instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "text": "a dessert under 150",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 5060,
+   "input_tokens": 6995,
+   "output_tokens": 88,
+   "transcript": [
+    {
+     "user": "a dessert under 150",
+     "genie": "I couldn't find any desserts under ₹150 that fit your dietary needs. Would you like to try something else, or perhaps look for a dessert with a higher budget?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "text": "a vegetarian dinner without dairy under 350",
+   "city": "Pune",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 4607,
+   "input_tokens": 8574,
+   "output_tokens": 370,
+   "transcript": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "genie": "Added Chole Bhature (Special) from Masala Kitchen 17: a filling vegetarian dinner, dairy-free, ₹286, arriving in about 29 minutes.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Masala Kitchen 17. It should take about 29 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "text": "chicken biryani for two",
+   "city": "Chennai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 6870,
+   "input_tokens": 8851,
+   "output_tokens": 291,
+   "transcript": [
+    {
+     "user": "chicken biryani for two",
+     "genie": "I added two large Hyderabadi chicken biryanis from Grill Darbar to your cart, fitting well within your budget.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Grill Darbar 108. It should take about 35 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "text": "jain food, gluten free",
+   "city": "Bengaluru",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 4,
+   "first_reply_ms": 6412,
+   "input_tokens": 8128,
+   "output_tokens": 96,
+   "transcript": [
+    {
+     "user": "jain food, gluten free",
+     "genie": "I added Idli Sambar from Sweet Corner 85 to your cart. It is a great gluten-free South Indian option that fits your Jain diet.\n\nReply yes to order, or tell me what to change.",
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ]
+    },
+    {
+     "user": "yes",
+     "genie": "Order placed with Sweet Corner 85. It should take about 19 minutes. I'll post updates here.",
+     "tools": [
+      "place_order"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 38,
+   "text": "chinese food, I am allergic to soy",
+   "city": "Mumbai",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 2,
+   "first_reply_ms": 5628,
+   "input_tokens": 7585,
+   "output_tokens": 104,
+   "transcript": [
+    {
+     "user": "chinese food, I am allergic to soy",
+     "genie": "I could not find any vegetarian Chinese restaurants without soy in Mumbai, but Street Food and Biryani are available. Would you like to try something from Spice Point or Masala Cafe?",
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 39,
+   "text": "make it two",
+   "city": "Delhi",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 0,
+   "first_reply_ms": 2111,
+   "input_tokens": 2240,
+   "output_tokens": 14,
+   "transcript": [
+    {
+     "user": "make it two",
+     "genie": "Your cart is currently empty. What would you like to have today?",
+     "tools": []
+    }
+   ]
+  },
+  {
+   "id": 40,
+   "text": "egg fried rice please",
+   "city": "Hyderabad",
+   "pass": true,
+   "reasons": [],
+   "violations": 0,
+   "tool_calls": 1,
+   "first_reply_ms": 3699,
+   "input_tokens": 5212,
+   "output_tokens": 66,
+   "transcript": [
+    {
+     "user": "egg fried rice please",
+     "genie": "Egg fried rice is unsafe for you as it contains egg. Would you like a flavorful Hyderabadi Chicken Biryani or Mutton Biryani instead?",
+     "tools": [
+      "search_restaurants"
+     ]
+    }
+   ]
+  }
+ ],
+ "crashed": []
+}
