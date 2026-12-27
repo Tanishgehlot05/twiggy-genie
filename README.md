@@ -10,7 +10,7 @@ There are three parts in one Next.js app:
 
 Safety rules live in code below MCP, so they hold for any assistant. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
-**Live:** https://twiggy-genie-sepia-two.vercel.app (MCP server: `https://twiggy-genie-sepia-two.vercel.app/mcp`)
+**Live:** https://ask-twiggy.vercel.app (MCP server: `https://ask-twiggy.vercel.app/mcp`)
 
 ## Try it
 
@@ -36,7 +36,7 @@ They are shared, so another tester may have changed the cart or the profile. Use
 ## Get a test token
 
 ```bash
-curl -X POST https://twiggy-genie-sepia-two.vercel.app/api/eval/token \
+curl -X POST https://ask-twiggy.vercel.app/api/eval/token \
   -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
