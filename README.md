@@ -91,15 +91,15 @@ Pass or fail comes from tool results and the database, not from what the model s
 <!-- evals -->
 | Measure | Result |
 |---|---|
-| Date and first model | 2026-12-26, gemini-flash-lite-latest |
-| Task success | 40 of 40 (100%) |
+| Date and first model | 2026-12-27, gemini-flash-lite-latest |
+| Task success | 39 of 40 (98%) |
 | Constraint violations | 0 |
 | Could not run | 0 |
-| Average tool calls per task | 2.9 |
-| Time to finish the first reply | median 5.4 s, 95th percentile 18.1 s |
-| Average tokens per task | 7970 in, 107 out |
-| Average cost per task | $0.0027 at list price ($0.3 in, $2.5 out per million tokens). The run used free tiers, so nothing was paid. |
-| Failed | none |
+| Average tool calls per task | 2.3 |
+| Time to finish the first reply | median 3.9 s, 95th percentile 5.8 s |
+| Average tokens per task | 6384 in, 108 out |
+| Average cost per task | $0.0022 at list price ($0.3 in, $2.5 out per million tokens). The run used free tiers, so nothing was paid. |
+| Failed | #37 no preview and no honest alternative |
 <!-- /evals -->
 
 ### What failed, and what changed
