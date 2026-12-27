@@ -29,6 +29,13 @@
       "when": 1798390647157,
       "tag": "0003_veg_days",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798390904445,
+      "tag": "0004_assistant_limits",
+      "breakpoints": true
     }
   ]
 }

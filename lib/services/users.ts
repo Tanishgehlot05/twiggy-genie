@@ -10,7 +10,9 @@ import { DAYS, normaliseAllergens, parseDiet, type Diet } from "../policy";
 const scryptAsync = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export type User = { id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; dislikes: string[]; vegDays: string[]; budget: number };
+/** What one connected assistant may do. Absent for the user's own browser and for Genie, which orders only on the user's yes. */
+export type Access = { id: string; name: string; canOrder: boolean; maxPerOrder: number | null; maxPerDay: number | null };
+export type User = { access?: Access; id: string; email: string | null; name: string; address: string; city: string; lat: number; lng: number; diet: Diet; allergens: string[]; dislikes: string[]; vegDays: string[]; budget: number };
 export type ProfileInput = { name?: string; address?: string; city?: string; lat?: number; lng?: number; diet?: string; allergens?: string[]; dislikes?: string[]; vegDays?: string[]; budget?: number };
 
 const bad = (message: string) => new RuleError("INVALID_PROFILE", message, {}, 400);
@@ -79,10 +81,10 @@ export async function createEvalUser(profile: ProfileInput): Promise<string> {
 }
 
 const LIFETIME_MS = { session: 14 * 864e5, mcp: 45 * 864e5, agent: 10 * 60e3 };
-export async function issueToken(userId: string, kind: keyof typeof LIFETIME_MS): Promise<string> {
+export async function issueToken(userId: string, kind: keyof typeof LIFETIME_MS, access: Partial<Omit<Access, "id">> = {}): Promise<string> {
   const db = await getDb();
   const token = `twg_${kind}_${randomBytes(24).toString("base64url")}`;
-  await db.insert(tokens).values({ hash: sha256(token), userId, kind, expiresAt: new Date(Date.now() + LIFETIME_MS[kind]) });
+  await db.insert(tokens).values({ hash: sha256(token), userId, kind, expiresAt: new Date(Date.now() + LIFETIME_MS[kind]), ...access });
   return token;
 }
 
@@ -94,17 +96,18 @@ export async function revokeToken(token: string) {
 export async function userFromToken(token: string | undefined, use: "browser" | "mcp"): Promise<User | null> {
   if (!token) return null;
   const db = await getDb();
-  const [row] = await db.select({ kind: tokens.kind, email: users.email, profile: profiles }).from(tokens)
+  const [row] = await db.select({ token: tokens, email: users.email, profile: profiles }).from(tokens)
     .innerJoin(users, eq(users.id, tokens.userId)).innerJoin(profiles, eq(profiles.userId, tokens.userId))
     .where(and(eq(tokens.hash, sha256(token)), gt(tokens.expiresAt, new Date())));
-  if (!row || (row.kind === "session") !== (use === "browser")) return null;
+  if (!row || (row.token.kind === "session") !== (use === "browser")) return null;
   const { userId, ...profile } = row.profile;
-  return { id: userId, email: row.email, ...profile, diet: profile.diet as Diet };
+  const { hash, name, canOrder, maxPerOrder, maxPerDay } = row.token;
+  return { id: userId, email: row.email, ...profile, diet: profile.diet as Diet, ...(row.token.kind === "mcp" && { access: { id: hash, name, canOrder, maxPerOrder, maxPerDay } }) };
 }
 
 export async function updateProfile(user: User, input: ProfileInput) {
   const moved = input.city !== undefined && parseCity(input.city) !== user.city;
-  const { id, email, ...current } = user;
+  const { id, email, access: _, ...current } = user;
   // A new city makes the old coordinates meaningless.
   const base = moved ? { ...current, lat: undefined, lng: undefined, address: undefined } : current;
   const values = cleanProfile({ ...base, ...input });

@@ -3,6 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { cartItems, carts, confirmations, getDb, orders, type Constraints } from "../db";
 import { RuleError } from "../errors";
 import { CONFIRMATION_TTL_MS, HIGH_VALUE_LIMIT } from "../policy";
+import { assertMayCancel, overLimit } from "./assistants";
 import { cartHash, cartView, inspectCart, readCart, type Cart, type Check } from "./cart";
 import type { User } from "./users";
 
@@ -19,13 +20,16 @@ export async function previewOrder(user: User, constraints: Constraints) {
   const cart = await readCart(db, user.id);
   const checks = cart.lines.length ? inspectCart(cart, user, constraints) : [];
   assertOrderable(cart, checks);
+  // Only a warning here: the preview is still useful, and placeOrder is what refuses.
+  const limit = await overLimit(db, user, cart.total);
+  if (limit) checks.push({ check: "assistant limit", status: "warn", detail: limit });
   const id = `conf_${randomBytes(12).toString("base64url")}`;
   const expiresAt = new Date(Date.now() + CONFIRMATION_TTL_MS);
   await db.insert(confirmations).values({ id, userId: user.id, cartHash: cartHash(cart, user), total: cart.total, constraints, expiresAt });
   return {
     confirmation_id: id, expires_at: expiresAt.toISOString(), ...cartView(cart, user), safety_receipt: checks,
     requires_second_confirmation: cart.total > HIGH_VALUE_LIMIT,
-    next_step: "Show this preview to the user and wait for a clear yes before calling place_order.",
+    next_step: limit ? "Show this preview to the user. This assistant cannot place it: tell them why, and offer something within the limit or the Twiggy website." : "Show this preview to the user and wait for a clear yes before calling place_order.",
   };
 }
 
@@ -48,11 +52,15 @@ export async function placeOrder(user: User, confirmationId: string, confirmHigh
       throw new RuleError("HIGH_VALUE_CONFIRMATION_REQUIRED", `The total is ₹${cart.total}, above ₹${HIGH_VALUE_LIMIT}. Ask the user again, then call place_order with confirm_high_value set to true.`, { total: cart.total });
     }
 
+    // The cart row is locked, so two orders sent together cannot both fit under the daily limit.
+    const limit = await overLimit(tx, user, cart.total);
+    if (limit) throw new RuleError("ASSISTANT_LIMIT", limit, { total: cart.total });
+
     const view = cartView(cart, user);
     const [made] = await tx.insert(orders).values({
       id: `ORD-${randomBytes(5).toString("hex").toUpperCase()}`, userId: user.id, restaurantId: cart.restaurant!.id, restaurantName: cart.restaurant!.name,
       items: cart.lines.map((l) => ({ dish_id: l.dish.id, name: l.dish.name, quantity: l.quantity, price: l.dish.price })),
-      total: cart.total, address: `${user.address}, ${user.city}`, prepMinutes: view.prep_minutes, travelMinutes: view.travel_minutes, placedAt: new Date(),
+      total: cart.total, address: `${user.address}, ${user.city}`, prepMinutes: view.prep_minutes, travelMinutes: view.travel_minutes, placedAt: new Date(), assistant: user.access?.id ?? null,
     }).returning();
     await tx.update(confirmations).set({ orderId: made.id }).where(eq(confirmations.id, conf.id));
     await tx.delete(cartItems).where(eq(cartItems.userId, user.id));
@@ -113,6 +121,7 @@ export async function trackOrder(user: User, orderId?: string) {
 }
 
 export async function cancelOrder(user: User, orderId: string) {
+  assertMayCancel(user);
   const db = await getDb();
   return db.transaction(async (tx) => {
     const [o] = await tx.select().from(orders).where(and(eq(orders.userId, user.id), eq(orders.id, orderId))).for("update");

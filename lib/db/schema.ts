@@ -29,6 +29,11 @@ export const tokens = pgTable("tokens", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   kind: text("kind").$type<"session" | "mcp" | "agent">().notNull(),
   expiresAt: at("expires_at").notNull(),
+  // What the user lets this assistant do. The defaults are full access.
+  name: text("name").notNull().default("Assistant"),
+  canOrder: boolean("can_order").notNull().default(true),
+  maxPerOrder: integer("max_per_order"), // whole rupees, null means no limit
+  maxPerDay: integer("max_per_day"),
 }, (t) => [index("tokens_user").on(t.userId)]);
 
 export const restaurants = pgTable("restaurants", {
@@ -96,6 +101,7 @@ export const orders = pgTable("orders", {
   travelMinutes: integer("travel_minutes").notNull(),
   placedAt: at("placed_at").notNull(),
   cancelledAt: at("cancelled_at"),
+  assistant: text("assistant"), // hash of the token that placed it, for the daily limit. It outlives the token, so it is no foreign key.
 }, (t) => [index("orders_user").on(t.userId, t.placedAt)]);
 
 export type Pending = { confirmationId: string; total: number; highValue: boolean; acknowledged: boolean };

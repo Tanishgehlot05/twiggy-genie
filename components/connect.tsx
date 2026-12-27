@@ -2,6 +2,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/client";
+import type { Assistant } from "@/lib/services/assistants";
+
+const allowed = (a: Assistant) => !a.canOrder ? "Fills the cart, cannot order"
+  : [a.maxPerOrder != null && `Up to ₹${a.maxPerOrder} per order`, a.maxPerDay != null ? `₹${a.spentToday} of ₹${a.maxPerDay} used today` : `₹${a.spentToday} spent today`].filter(Boolean).join(", ");
 
 function Snippet({ title, note, code }: { title: string; note: string; code: string }) {
   const [copied, setCopied] = useState(false);
@@ -11,16 +15,42 @@ function Snippet({ title, note, code }: { title: string; note: string; code: str
     </section>
   );
 }
-export function Connect({ url, signedIn }: { url: string; signedIn: boolean }) {
+export function Connect({ url, signedIn, connected }: { url: string; signedIn: boolean; connected: Assistant[] }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  const [list, setList] = useState(connected);
+  const [power, setPower] = useState("full");
+  const fail = (e: Error) => setError(e.message);
+  const make = async (form: HTMLFormElement) => {
+    const f = new FormData(form);
+    setError("");
+    const limit = (k: string) => (power === "limited" && f.get(k) ? Number(f.get(k)) : null);
+    setToken((await api("/api/mcp-token", "POST", { name: f.get("name"), canOrder: power !== "cart", maxPerOrder: limit("maxPerOrder"), maxPerDay: limit("maxPerDay") })).token);
+    setList(await api("/api/mcp-token"));
+  };
   const shown = token || "YOUR_TOKEN";
   const json = (v: unknown) => JSON.stringify(v, null, 2);
   return (
     <>
       {signedIn ? (
-        <div className="quick"><button className="primary" onClick={() => api("/api/mcp-token", "POST", {}).then((r) => setToken(r.token)).catch((e) => setError(e.message))}>{token ? "Make another token" : "Make my token"}</button>
-          <p className="hint">{token ? "Copy it now. It is shown only once and works for 45 days." : "The token lets an assistant order as you. Keep it private."}</p></div>
+        <>
+          <form className="card" onSubmit={(e) => { e.preventDefault(); make(e.currentTarget).catch(fail); }}>
+            <label>Assistant name<input name="name" defaultValue="Claude" maxLength={40} required /></label>
+            <label>What it may do<select value={power} onChange={(e) => setPower(e.target.value)}>
+              <option value="full">Order anything</option><option value="limited">Order up to a limit</option><option value="cart">Fill the cart, I order myself</option>
+            </select></label>
+            {power === "limited" && <div className="pair">
+              <label>Limit per order (₹)<input name="maxPerOrder" type="number" min={1} max={100000} defaultValue={300} required /></label>
+              <label>Limit per day (₹)<input name="maxPerDay" type="number" min={1} max={100000} defaultValue={1000} required /></label>
+            </div>}
+            <div className="quick"><button className="primary">{token ? "Make another token" : "Make my token"}</button>
+              <p className="hint">{token ? "The token is in the snippets below. Copy it now: it is shown only once and works for 45 days." : "The token lets an assistant act as you. Keep it private."}</p></div>
+          </form>
+          {list.length > 0 && <section className="card" aria-label="Connected assistants"><h2>Connected assistants</h2>
+            {list.map((a) => <div key={a.id} className="connected"><p><b>{a.name}</b><br />{allowed(a)}</p>
+              <button aria-label={`Turn off ${a.name}`} onClick={() => api("/api/mcp-token", "DELETE", { id: a.id }).then(setList).catch(fail)}>Turn off</button></div>)}
+          </section>}
+        </>
       ) : <p><Link href="/">Log in or continue as a guest</Link> to make a token for your profile.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <Snippet title="Cursor" note="Add this to ~/.cursor/mcp.json" code={json({ mcpServers: { twiggy: { url, headers: { Authorization: `Bearer ${shown}` } } } })} />
